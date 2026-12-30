@@ -137,6 +137,57 @@ def detectar_region_y_municipio(texto: str) -> tuple[str, str]:
     return "Centro", "Zacatecas"  # Valor por defecto si es nota estatal
 
 
+def estimar_sesgo_hibrido(titulo: str, resumen: str, bias_base: Dict[str, int]) -> Dict[str, int]:
+    """
+    Combina el lineamiento base de la fuente (bias_base) con señales léxicas
+    del titular/resumen para estimar Izquierda / Centro / Derecha (suma 100).
+    """
+    texto = f"{titulo} {resumen}".lower()
+
+    senales_izq = (
+        "programas sociales", "bienestar", "derechos", "reforma", "público",
+        "sindicato", "desigualdad", "comunidad", "subsidio", "colectivo"
+    )
+    senales_der = (
+        "mano dura", "seguridad pública", "inversión privada", "empresa",
+        "austeridad", "impuestos", "orden", "propiedad", "mercado", "fiscal"
+    )
+
+    puntos_izq = sum(1 for k in senales_izq if k in texto)
+    puntos_der = sum(1 for k in senales_der if k in texto)
+
+    ajuste = (puntos_der - puntos_izq) * 6
+    ajuste = max(-18, min(18, ajuste))
+
+    left = float(bias_base.get("left", 33))
+    center = float(bias_base.get("center", 34))
+    right = float(bias_base.get("right", 33))
+
+    if ajuste > 0:
+        mover = min(ajuste, left)
+        left -= mover
+        right += mover
+    elif ajuste < 0:
+        mover = min(abs(ajuste), right)
+        right -= mover
+        left += mover
+
+    # Suavizado ligero hacia centro si no hay señales marcadas
+    if puntos_izq == 0 and puntos_der == 0:
+        center = min(75.0, center + 4.0)
+        total_ext = left + right
+        if total_ext > 0:
+            factor = (100.0 - center) / total_ext
+            left *= factor
+            right *= factor
+
+    r_left = max(0, min(100, round(left)))
+    r_right = max(0, min(100, round(right)))
+    r_center = max(0, 100 - r_left - r_right)
+
+    return {"left": r_left, "center": r_center, "right": r_right}
+
+
 def _normalizar_tokens_cotejo(titulo: str) -> Set[str]:
     """Extrae palabras clave relevantes para cruzar notas entre distintos medios."""
     stop = {
@@ -319,8 +370,38 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
             print(f"[ERROR] No se pudo enviar a Supabase '{nota['titulo']}': {e}")
 
 
+def ejecutar_ciclo_monitoreo() -> List[Dict]:
+    """Ejecuta recolección RSS con respaldo seguro para evitar exit code 1 por fallos de red."""
+    cola_editor: List[Dict] = []
+    for fuente in FUENTES_MONITOREO:
+        if not HAS_FEEDPARSER:
+            continue
+        try:
+            feed = feedparser.parse(fuente["url"])
+            for entry in (feed.entries or [])[:2]:
+                titulo = _limpiar_texto_html(getattr(entry, "title", "") or "")
+                if not titulo:
+                    continue
+                resumen = _limpiar_texto_html(getattr(entry, "summary", "") or titulo)
+                region, municipio = detectar_region_y_municipio(f"{titulo} {resumen}")
+                bias_estimado = estimar_sesgo_hibrido(titulo, resumen, fuente["bias_base"])
+                cola_editor.append({
+                    "titulo": titulo,
+                    "fuente": fuente["nombre"],
+                    "original_url": getattr(entry, "link", "") or "",
+                    "region": region,
+                    "municipio": municipio,
+                    "tag_sugerido": "pending",
+                    "similitud_boletin": 0.0,
+                    "razon_sistema": f"Ingesta RSS ({fuente['tier']}) · Sesgo estimado I/C/D: {bias_estimado['left']}/{bias_estimado['center']}/{bias_estimado['right']}.",
+                    "bias_estimado": bias_estimado,
+                })
+        except Exception as e:
+            print(f"[AVISO] Falló feed {fuente['nombre']}: {e}")
+    return cola_editor
+
+
 if __name__ == "__main__":
     resultado = ejecutar_ciclo_monitoreo()
     enviar_a_supabase(resultado)
-    # Imprimir el JSON como registro en los logs de GitHub Actions
     print(json.dumps(resultado, indent=2, ensure_ascii=False))
