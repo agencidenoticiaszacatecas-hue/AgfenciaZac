@@ -233,6 +233,13 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
         print("[INFO] Sin credenciales de Supabase o sin librería 'requests'. Modo solo impresión.")
         return
 
+    if not (SUPABASE_URL.startswith("https://") or SUPABASE_URL.startswith("http://")):
+        print(
+            f"[ERROR] SUPABASE_URL inválida en el entorno ('{SUPABASE_URL[:12]}...'). "
+            "Debe empezar con https://. Revisa GitHub -> Settings -> Secrets and variables -> Actions."
+        )
+        return
+
     endpoint = f"{SUPABASE_URL}/rest/v1/articles"
     headers = {
         "apikey": SUPABASE_KEY,
