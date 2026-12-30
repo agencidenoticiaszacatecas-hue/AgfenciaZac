@@ -54,8 +54,13 @@ def _sanear_supabase_url(raw_url: str) -> str:
         if idx != -1:
             limpia = limpia[:idx].rstrip("/")
     parsed = urlparse(limpia)
-    if parsed.scheme in ("https", "http") and parsed.netloc and "***" not in parsed.netloc:
-        return f"{parsed.scheme}://{parsed.netloc}"
+    netloc = parsed.netloc.lower().strip()
+    if netloc.endswith("https"):
+        netloc = netloc[:-5].strip()
+    elif netloc.endswith("http"):
+        netloc = netloc[:-4].strip()
+    if parsed.scheme in ("https", "http") and netloc.endswith(".supabase.co") and "***" not in netloc and " " not in netloc:
+        return f"{parsed.scheme}://{netloc}"
     return DEFAULT_SUPABASE_URL
 
 if not SUPABASE_URL or "***" in SUPABASE_URL or "\n" in SUPABASE_URL or not SUPABASE_URL.startswith("https://"):
