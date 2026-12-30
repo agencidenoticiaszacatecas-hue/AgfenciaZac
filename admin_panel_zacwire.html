@@ -75,6 +75,11 @@
                 <i data-lucide="layers" class="w-4 h-4"></i>
                 <span>Medios y Regiones</span>
             </button>
+            <button onclick="switchTab('trash')" id="nav-trash" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                <span>Papelera / Descartadas</span>
+                <span id="badge-trash" class="ml-auto bg-rose-500/20 text-rose-300 text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
+            </button>
         </nav>
 
         <div class="hidden lg:block p-4 border-t border-stone-800 text-xs text-stone-400">
@@ -222,6 +227,13 @@
                 </div>
             </section>
 
+            <!-- VISTA 5: Papelera / Notas Descartadas -->
+            <section id="tab-trash" class="hidden space-y-4">
+                <div id="trash-list" class="space-y-4">
+                    <!-- Generado dinámicamente por JS -->
+                </div>
+            </section>
+
         </div>
     </main>
 
@@ -239,6 +251,7 @@
 
         let approvedCount = 0;
         let queueItems = [];
+        let trashItems = [];
 
         // Datos simulados de respaldo si no hay conexión o la tabla está vacía
         const fallbackQueueItems = [
@@ -267,6 +280,7 @@
             renderAccreditations();
             lucide.createIcons();
             await loadQueueFromSupabase();
+            await loadTrashFromSupabase();
         });
 
         async function loadQueueFromSupabase() {
@@ -309,6 +323,37 @@
             renderQueue();
         }
 
+        async function loadTrashFromSupabase() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('articles')
+                    .select('*, regions(name), municipalities(name), sources(name)')
+                    .eq('status', 'rejected')
+                    .order('created_at', { ascending: false });
+
+                if (error) {
+                    console.warn('No se pudo leer la papelera desde Supabase:', error.message);
+                    trashItems = [];
+                } else {
+                    trashItems = (data || []).map(row => ({
+                        id: row.id,
+                        title: row.title,
+                        source: row.sources?.name || 'Scraper ZacWire',
+                        region: `${row.regions?.name || 'Zacatecas'}${row.municipalities?.name ? ' · ' + row.municipalities.name : ''}`,
+                        detectedTag: row.tag || 'pending',
+                        detectedLabel: formatTagLabel(row.tag, row.boletin_similarity),
+                        reason: row.system_reason || row.summary || 'Nota descartada previamente.',
+                        time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente',
+                        isDemo: false
+                    }));
+                }
+            } catch (err) {
+                console.error('Error al cargar papelera:', err);
+                trashItems = [];
+            }
+            renderTrash();
+        }
+
         function formatTagLabel(tag, similarity) {
             if (tag === 'ai') return 'Posible contenido generado con IA';
             if (tag === 'boletin') {
@@ -322,7 +367,7 @@
 
         // Cambiar pestañas
         function switchTab(tab) {
-            ['queue', 'accreditations', 'alert', 'sources'].forEach(t => {
+            ['queue', 'accreditations', 'alert', 'sources', 'trash'].forEach(t => {
                 document.getElementById(`tab-${t}`).classList.add('hidden');
                 const btn = document.getElementById(`nav-${t}`);
                 btn.className = 'nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all';
@@ -335,10 +380,12 @@
                 queue: ['Cola de Verificación Editorial', 'Revisa y aprueba las etiquetas automáticas de IA, Boletín Oficial y Bias antes de publicarlas en la app.'],
                 accreditations: ['Acreditación de Periodistas', 'Valida la identidad y trayectoria de los colegas que solicitan acceso al Modo Wire.'],
                 alert: ['Emitir Alerta de Último Minuto', 'Envía reportes urgentes en tiempo real al Wire de todos los periodistas acreditados.'],
-                sources: ['Ecosistema de Medios y Regiones', 'Resumen de portales, radiodifusoras y páginas hiperlocales monitoreadas en los 58 municipios.']
+                sources: ['Ecosistema de Medios y Regiones', 'Resumen de portales, radiodifusoras y páginas hiperlocales monitoreadas en los 58 municipios.'],
+                trash: ['Papelera / Notas Descartadas', 'Recupera cualquier nota descartada por accidente y devuélvela a la Cola de Verificación.']
             };
             document.getElementById('page-title').textContent = titles[tab][0];
             document.getElementById('page-subtitle').textContent = titles[tab][1];
+            if (tab === 'trash') loadTrashFromSupabase();
             lucide.createIcons();
         }
 
@@ -443,9 +490,81 @@
                 document.getElementById('kpi-approved').textContent = approvedCount;
                 showToast('Nota verificada y publicada en ZacWire.');
             } else {
-                showToast('Elemento descartado de la cola.');
+                trashItems.unshift(item);
+                renderTrash();
+                showToast('Elemento movido a la Papelera / Descartadas.');
             }
             renderQueue();
+        }
+
+        function renderTrash() {
+            const container = document.getElementById('trash-list');
+            document.getElementById('badge-trash').textContent = trashItems.length;
+
+            if (trashItems.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+                        <i data-lucide="trash-2" class="w-10 h-10 text-slate-400 mx-auto mb-2"></i>
+                        <h3 class="font-semibold text-slate-900">Papelera vacía</h3>
+                        <p class="text-xs text-slate-500 mt-1">Las notas que descartes aparecerán aquí para que puedas recuperarlas si lo necesitas.</p>
+                    </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = trashItems.map(item => `
+                <article id="trash-${item.id}" class="bg-white rounded-2xl border border-rose-100 p-5 shadow-sm transition-all">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-2 text-xs text-slate-500">
+                            <span class="font-bold text-slate-900 uppercase tracking-wider">${item.region}</span>
+                            <span>·</span>
+                            <span>${item.source}</span>
+                            <span>·</span>
+                            <span>${item.time}</span>
+                        </div>
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-rose-50 text-rose-700 border-rose-200">
+                            Descartada
+                        </span>
+                    </div>
+
+                    <h3 class="font-serif text-lg font-semibold text-slate-800 leading-snug">${item.title}</h3>
+                    <p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        ${item.reason}
+                    </p>
+
+                    <div class="mt-4 pt-4 border-t border-borderInk flex items-center justify-end gap-2">
+                        <button onclick="restoreFromTrash('${item.id}')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            Restaurar a la Cola
+                        </button>
+                    </div>
+                </article>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        async function restoreFromTrash(id) {
+            const idx = trashItems.findIndex(i => String(i.id) === String(id));
+            if (idx === -1) return;
+            const item = trashItems[idx];
+
+            if (!item.isDemo) {
+                const { error } = await supabaseClient
+                    .from('articles')
+                    .update({ status: 'in_queue', editor_verified: false })
+                    .eq('id', item.id);
+
+                if (error) {
+                    showToast(`No se pudo restaurar en Supabase: ${error.message}`);
+                    return;
+                }
+            }
+
+            trashItems.splice(idx, 1);
+            queueItems.unshift(item);
+            renderTrash();
+            renderQueue();
+            showToast('Nota restaurada a la Cola de Verificación.');
         }
 
         function renderAccreditations() {
