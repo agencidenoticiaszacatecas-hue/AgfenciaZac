@@ -14,7 +14,8 @@ import os
 import re
 from datetime import datetime
 from difflib import SequenceMatcher
-from typing import Dict, List, Optional
+from html import unescape
+from typing import Dict, List, Optional, Set
 from urllib.parse import urlparse
 
 # Intentar importar librerías externas (opcional para que el demo corra siempre)
@@ -79,23 +80,30 @@ REGIONES_ZACATECAS = {
     "Sureste": ["río grande", "rio grande", "sombrerete", "miguel auza", "juan aldama", "loreto", "pinos"]
 }
 
-# Fuentes de ejemplo (en producción se cargan desde Supabase/Firebase)
+# Fuentes RSS de monitoreo (reemplaza o suma tus feeds reales de Zacatecas)
+# Si un feed falla o no devuelve entradas, el ciclo usa respaldo demo para no romper el workflow.
 FUENTES_MONITOREO = [
     {
-        "nombre": "Medio Estatal Ejemplo",
+        "nombre": "Google News · Zacatecas",
         "tier": "Gran Alcance",
         "tipo": "rss",
-        "url": "https://ejemplo-zacatecas.mx/rss.xml",
+        "url": "https://news.google.com/rss/search?q=Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419",
         "bias_base": {"left": 30, "center": 50, "right": 20}
     },
     {
-        "nombre": "Portal Regional del Mineral",
+        "nombre": "Google News · Fresnillo",
         "tier": "Mediano Alcance",
         "tipo": "rss",
-        "url": "https://regional-fresnillo.mx/feed",
+        "url": "https://news.google.com/rss/search?q=Fresnillo+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419",
         "bias_base": {"left": 25, "center": 45, "right": 30}
     }
 ]
+
+
+def _limpiar_texto_html(texto: str) -> str:
+    """Elimina etiquetas HTML básicas y normaliza espacios."""
+    sin_tags = re.sub(r"<[^>]+>", " ", texto or "")
+    return " ".join(unescape(sin_tags).split())
 
 
 # ==============================================================================
@@ -163,6 +171,7 @@ def evaluar_alerta_editorial(nota: Dict, boletines_oficiales: List[str]) -> Dict
         "similitud_boletin": similitud_boletin,
         "razon_sistema": razon,
         "bias_estimado": nota["bias_base"],
+        "original_url": nota.get("link") or None,
         "requiere_aprobacion_editor": True  # Regla clave de ZacWire
     }
 
@@ -171,19 +180,34 @@ def evaluar_alerta_editorial(nota: Dict, boletines_oficiales: List[str]) -> Dict
 # 3. RECOLECCIÓN (RSS REAL O DATOS DE SIMULACIÓN)
 # ==============================================================================
 
-def obtener_noticias_rss(url: str) -> List[Dict]:
-    """Lee un feed RSS real usando feedparser con manejo de errores."""
+def obtener_noticias_rss(url: str, limite: int = 5) -> List[Dict]:
+    """Lee un feed RSS real usando feedparser (con requests + timeout) y manejo de errores."""
     if not HAS_FEEDPARSER:
+        print("[INFO] feedparser no instalado; omitiendo RSS.")
         return []
     try:
-        feed = feedparser.parse(url)
+        if HAS_REQUESTS:
+            resp = requests.get(
+                url,
+                timeout=12,
+                headers={"User-Agent": "ZacWireMonitor/1.0 (+https://zacwire.mx)"}
+            )
+            resp.raise_for_status()
+            feed = feedparser.parse(resp.text)
+        else:
+            feed = feedparser.parse(url)
+
         resultados = []
-        for entry in feed.entries[:5]:
-            resultados.append({
-                "titulo": entry.get("title", "Sin título"),
-                "resumen": entry.get("summary", ""),
-                "link": entry.get("link", "")
-            })
+        for entry in (feed.entries or [])[:limite]:
+            titulo = _limpiar_texto_html(entry.get("title", "Sin título"))
+            resumen = _limpiar_texto_html(entry.get("summary", entry.get("description", "")))
+            link = (entry.get("link") or "").strip()
+            if titulo:
+                resultados.append({
+                    "titulo": titulo[:240],
+                    "resumen": resumen[:600] or titulo,
+                    "link": link
+                })
         return resultados
     except Exception as e:
         print(f"[ERROR] No se pudo leer el feed {url}: {e}")
@@ -191,7 +215,7 @@ def obtener_noticias_rss(url: str) -> List[Dict]:
 
 
 def ejecutar_ciclo_monitoreo() -> List[Dict]:
-    """Ejecuta un ciclo completo de ingesta y análisis."""
+    """Ejecuta un ciclo completo de ingesta RSS real (con respaldo demo) y análisis."""
     print("Iniciando ciclo de monitoreo ZacWire...")
 
     # Comunicados oficiales del día (obtenidos de vocería / ayuntamientos)
@@ -203,50 +227,94 @@ def ejecutar_ciclo_monitoreo() -> List[Dict]:
         )
     ]
 
-    # Notas simuladas (como las que llegarían de RSS y páginas hiperlocales)
-    notas_crudas = [
-        {
-            "titulo": "Rehabilitan red hidráulica en zona centro de Zacatecas",
-            "resumen": (
-                "El Gobierno del Estado de Zacatecas informa que se realizó la rehabilitación "
-                "integral de la red hidráulica en la zona centro con una inversión conjunta "
-                "para beneficiar a miles de familias zacatecanas."
-            ),
-            "fuente": "Portal Capitalino",
-            "tier": "Mediano Alcance",
-            "bias_base": {"left": 40, "center": 50, "right": 10}
-        },
-        {
-            "titulo": "Reportan afectaciones por lluvia en colonias de Fresnillo",
-            "resumen": "Vecinos y páginas locales compartieron videos de encharcamientos en la zona norte de Fresnillo tras la tormenta.",
-            "fuente": "Reporte Ciudadano Fresnillo (Facebook)",
-            "tier": "Hiperlocal",
-            "bias_base": {"left": 15, "center": 70, "right": 15}
-        },
-        {
-            "titulo": "Viralizan fotografía de supuesta nevada en Pinos",
-            "resumen": "En redes sociales circula una imagen generada que muestra la plaza principal cubierta de nieve.",
-            "fuente": "Pinos Al Día (X)",
-            "tier": "Hiperlocal",
-            "bias_base": {"left": 10, "center": 80, "right": 10},
-            "senales_visuales": ["ia"]
-        }
-    ]
+    notas_crudas: List[Dict] = []
+
+    # 1. Recolectar desde feeds RSS configurados
+    for fuente in FUENTES_MONITOREO:
+        if fuente.get("tipo") != "rss" or not fuente.get("url"):
+            continue
+        entradas = obtener_noticias_rss(fuente["url"], limite=5)
+        for entrada in entradas:
+            notas_crudas.append({
+                "titulo": entrada["titulo"],
+                "resumen": entrada["resumen"],
+                "link": entrada.get("link", ""),
+                "fuente": fuente["nombre"],
+                "tier": fuente["tier"],
+                "bias_base": fuente["bias_base"]
+            })
+
+    # 2. Respaldo demo solo si ningún feed RSS devolvió notas
+    if not notas_crudas:
+        print("[AVISO] Sin entradas RSS en este ciclo; usando notas demo de respaldo.")
+        notas_crudas = [
+            {
+                "titulo": "Rehabilitan red hidráulica en zona centro de Zacatecas",
+                "resumen": (
+                    "El Gobierno del Estado de Zacatecas informa que se realizó la rehabilitación "
+                    "integral de la red hidráulica en la zona centro con una inversión conjunta "
+                    "para beneficiar a miles de familias zacatecanas."
+                ),
+                "fuente": "Portal Capitalino",
+                "tier": "Mediano Alcance",
+                "bias_base": {"left": 40, "center": 50, "right": 10}
+            },
+            {
+                "titulo": "Reportan afectaciones por lluvia en colonias de Fresnillo",
+                "resumen": "Vecinos y páginas locales compartieron videos de encharcamientos en la zona norte de Fresnillo tras la tormenta.",
+                "fuente": "Reporte Ciudadano Fresnillo (Facebook)",
+                "tier": "Hiperlocal",
+                "bias_base": {"left": 15, "center": 70, "right": 15}
+            },
+            {
+                "titulo": "Viralizan fotografía de supuesta nevada en Pinos",
+                "resumen": "En redes sociales circula una imagen generada que muestra la plaza principal cubierta de nieve.",
+                "fuente": "Pinos Al Día (X)",
+                "tier": "Hiperlocal",
+                "bias_base": {"left": 10, "center": 80, "right": 10},
+                "senales_visuales": ["ia"]
+            }
+        ]
 
     cola_editor = []
+    vistas_en_ciclo: Set[str] = set()
     for nota in notas_crudas:
+        clave = (nota.get("link") or nota["titulo"]).strip().lower()
+        if clave in vistas_en_ciclo:
+            continue
+        vistas_en_ciclo.add(clave)
         try:
             procesada = evaluar_alerta_editorial(nota, boletines_oficiales_hoy)
             cola_editor.append(procesada)
         except Exception as e:
             print(f"[ERROR] Fallo al procesar nota '{nota.get('titulo')}': {e}")
 
-    print(f"Ciclo completado: {len(cola_editor)} notas enviadas a la Cola del Editor.")
+    print(f"Ciclo completado: {len(cola_editor)} notas listas para la Cola del Editor.")
     return cola_editor
 
 
+def _obtener_claves_existentes_supabase(headers: Dict[str, str]) -> tuple[Set[str], Set[str]]:
+    """Consulta URLs y títulos recientes en Supabase para evitar duplicados cada 30 min."""
+    urls_existentes: Set[str] = set()
+    titulos_existentes: Set[str] = set()
+    endpoint = f"{SUPABASE_URL}/rest/v1/articles?select=title,original_url&order=created_at.desc&limit=250"
+    try:
+        resp = requests.get(endpoint, headers=headers, timeout=15)
+        if resp.status_code == 200:
+            for row in resp.json():
+                titulo = (row.get("title") or "").strip().lower()
+                url = (row.get("original_url") or "").strip().lower()
+                if titulo:
+                    titulos_existentes.add(titulo)
+                if url:
+                    urls_existentes.add(url)
+    except Exception as e:
+        print(f"[AVISO] No se pudo consultar historial para deduplicar: {e}")
+    return urls_existentes, titulos_existentes
+
+
 def enviar_a_supabase(notas: List[Dict]) -> None:
-    """Inserta las notas procesadas en la tabla public.articles de Supabase."""
+    """Inserta las notas procesadas en la tabla public.articles de Supabase sin duplicar."""
     if not SUPABASE_URL or not SUPABASE_KEY or not HAS_REQUESTS:
         print("[INFO] Sin credenciales de Supabase o sin librería 'requests'. Modo solo impresión.")
         return
@@ -266,10 +334,20 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
         "Prefer": "return=minimal"
     }
 
+    urls_existentes, titulos_existentes = _obtener_claves_existentes_supabase(headers)
+
     for nota in notas:
+        titulo_norm = nota["titulo"].strip().lower()
+        url_norm = (nota.get("original_url") or "").strip().lower()
+
+        if (url_norm and url_norm in urls_existentes) or (titulo_norm in titulos_existentes):
+            print(f"[OMITIDA] Duplicada en Supabase: {nota['titulo']}")
+            continue
+
         payload = {
             "title": nota["titulo"],
             "summary": f"[{nota['municipio']}] ({nota['fuente']}) {nota['razon_sistema']}",
+            "original_url": nota.get("original_url"),
             "status": "in_queue",
             "tag": nota["tag_sugerido"],
             "boletin_similarity": nota["similitud_boletin"],
@@ -283,6 +361,9 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
             resp = requests.post(endpoint, headers=headers, json=payload, timeout=15)
             if resp.status_code in (200, 201):
                 print(f"[OK] Insertada en Supabase: {nota['titulo']}")
+                titulos_existentes.add(titulo_norm)
+                if url_norm:
+                    urls_existentes.add(url_norm)
             else:
                 print(f"[AVISO] Supabase respondió {resp.status_code}: {resp.text}")
         except Exception as e:
