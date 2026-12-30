@@ -1,4 +1,4 @@
-name: ZacWire Scraper
+name: zacWire Scraper
 
 on:
 schedule:
