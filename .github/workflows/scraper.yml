@@ -1,4 +1,4 @@
-name: zacWire Scraper
+name: ZacWire Scraper
 
 on:
 schedule:
@@ -6,13 +6,13 @@ schedule:
 workflow_dispatch:
 
 jobs:
-monitor:
+run-scraper:
 runs-on: ubuntu-latest
 steps:
-- name: Checkout
+- name: Checkout repository
 uses: actions/checkout@v4
 
-  - name: python
+  - name: Setup Python
     uses: actions/setup-python@v5
     with:
       python-version: '3.11'
