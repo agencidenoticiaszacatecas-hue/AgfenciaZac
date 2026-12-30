@@ -37,17 +37,11 @@ except ImportError:
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
-from datetime import datetime
-from difflib import SequenceMatcher
-from typing import Dict, List, Optional
-
-# Intentar importar librerías externas (opcional para que el demo corra siempre)
-try:
-    import feedparser
-    HAS_FEEDPARSER = True
-except ImportError:
-    HAS_FEEDPARSER = False
-
+# URL de respaldo del proyecto Supabase de ZacWire solo si el secret llega vacío o enmascarado
+DEFAULT_SUPABASE_URL = "https://ntozwirkbllttoxhfjld.supabase.co"
+if not SUPABASE_URL or "***" in SUPABASE_URL or not SUPABASE_URL.startswith("https://"):
+    print(f"[AVISO] SUPABASE_URL en entorno no es válida ('{SUPABASE_URL[:12]}'). Usando URL por defecto del proyecto.")
+    SUPABASE_URL = DEFAULT_SUPABASE_URL
 
 # ==============================================================================
 # 1. CONFIGURACIÓN: REGIONES Y PALABRAS CLAVE DE ZACATECAS
