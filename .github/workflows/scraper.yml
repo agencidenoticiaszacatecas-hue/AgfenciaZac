@@ -1,27 +1,27 @@
 name: ZacWire Scraper
 
 on:
-  workflow_dispatch:
-  schedule:
-    - cron: "*/30 * * * *"
+workflow_dispatch:
+schedule:
+- cron: "*/30 * * * *"
 
 jobs:
-  scrape:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+scrape:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout repository
+uses: actions/checkout@v6
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+  - name: Setup Python
+    uses: actions/setup-python@v6
+    with:
+      python-version: "3.11"
 
-      - name: Install dependencies
-        run: pip install feedparser requests beautifulsoup4
+  - name: Install dependencies
+    run: pip install feedparser requests beautifulsoup4
 
-      - name: Run monitor
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-        run: python zacwire_scraper_demo.py
+  - name: Run monitor
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+    run: python zacwire_scraper_demo.py
