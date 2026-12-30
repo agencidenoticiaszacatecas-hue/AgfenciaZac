@@ -83,20 +83,36 @@ REGIONES_ZACATECAS = {
 # Fuentes RSS de monitoreo (reemplaza o suma tus feeds reales de Zacatecas)
 # Si un feed falla o no devuelve entradas, el ciclo usa respaldo demo para no romper el workflow.
 FUENTES_MONITOREO = [
-    {
-        "nombre": "Google News · Zacatecas",
-        "tier": "Gran Alcance",
-        "tipo": "rss",
-        "url": "https://news.google.com/rss/search?q=Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419",
-        "bias_base": {"left": 30, "center": 50, "right": 20}
-    },
-    {
-        "nombre": "Google News · Fresnillo",
-        "tier": "Mediano Alcance",
-        "tipo": "rss",
-        "url": "https://news.google.com/rss/search?q=Fresnillo+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419",
-        "bias_base": {"left": 25, "center": 45, "right": 30}
-    }
+    {"nombre": "NTR Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:ntrzacatecas.com&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 30, "center": 50, "right": 20}},
+    {"nombre": "La Jornada Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:ljz.mx&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 55, "center": 35, "right": 10}},
+    {"nombre": "Imagen Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:imagenzac.com.mx&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 30, "center": 50, "right": 20}},
+    {"nombre": "El Sol de Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:oem.com.mx/elsoldezacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 50, "right": 25}},
+    {"nombre": "Página 24 Zacatecas", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:p24.com.mx&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 35, "center": 45, "right": 20}},
+    {"nombre": "Express Zacatecas", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:expresszacatecas.com&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Zacatecas Canal 15", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Zacatecas+Canal+15&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 30, "center": 50, "right": 20}},
+    {"nombre": "Mirador Zacatecas", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:miradorzacatecas.com&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 35, "center": 45, "right": 20}},
+    {"nombre": "ZacatecasOnline", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:zacatecasonline.com.mx&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 30, "center": 50, "right": 20}},
+    {"nombre": "Tropicozacatecas", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:tropicozacatecas.com&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 30, "center": 50, "right": 20}},
+    {"nombre": "Periodismo del Centro", "tier": "Mediano Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Zacatecas+periodismo+centro&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 30, "center": 50, "right": 20}},
+    {"nombre": "Líder Empresarial Zacatecas", "tier": "Especializado", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:liderempresarial.com+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 20, "center": 55, "right": 25}},
+    {"nombre": "Milenio Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:milenio.com+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 35, "center": 45, "right": 20}},
+    {"nombre": "El Universal Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:eluniversal.com.mx+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 50, "right": 25}},
+    {"nombre": "Excélsior Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:excelsior.com.mx+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Proceso Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:proceso.com.mx+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 50, "center": 40, "right": 10}},
+    {"nombre": "Aristegui Noticias Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:aristeguinoticias.com+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 50, "center": 40, "right": 10}},
+    {"nombre": "Animal Político Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:animalpolitico.com+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 45, "center": 45, "right": 10}},
+    {"nombre": "El Heraldo Zacatecas", "tier": "Gran Alcance", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:heraldodemexico.com.mx+Zacatecas&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 50, "right": 25}},
+    {"nombre": "La Jornada Nacional", "tier": "Gran Alcance", "tipo": "rss", "url": "https://www.jornada.com.mx/rss/", "bias_base": {"left": 60, "center": 30, "right": 10}},
+    {"nombre": "Jerez Eco Noticias", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=site:jerezeconoticias.com&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 20, "center": 60, "right": 20}},
+    {"nombre": "Fresnillo Cobertura", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Fresnillo+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 50, "right": 25}},
+    {"nombre": "Guadalupe Cobertura", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Guadalupe+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Río Grande Cobertura", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Rio+Grande+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Sombrerete Cobertura", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Sombrerete+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Jerez Cobertura", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Jerez+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Tlaltenango Cobertura", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Tlaltenango+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Mazapil Semidesierto", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=Mazapil+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Nochistlán y Jalpa", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=(Nochistlan+OR+Jalpa)+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
+    {"nombre": "Pinos y Loreto", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=(Pinos+OR+Loreto)+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
 ]
 
 
@@ -233,7 +249,7 @@ def ejecutar_ciclo_monitoreo() -> List[Dict]:
     for fuente in FUENTES_MONITOREO:
         if fuente.get("tipo") != "rss" or not fuente.get("url"):
             continue
-        entradas = obtener_noticias_rss(fuente["url"], limite=5)
+        entradas = obtener_noticias_rss(fuente["url"], limite=2)
         for entrada in entradas:
             notas_crudas.append({
                 "titulo": entrada["titulo"],
