@@ -43,8 +43,42 @@
 </head>
 <body class="min-h-screen flex flex-col lg:flex-row">
 
+    <!-- Pantalla de Login (Supabase Auth) -->
+    <div id="auth-gate" class="fixed inset-0 z-50 bg-[#121212] flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-stone-200 p-7 sm:p-8">
+            <div class="flex items-center gap-2.5 mb-2">
+                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                <h1 class="font-serif text-3xl font-bold tracking-tight text-slate-900">ZacWire</h1>
+            </div>
+            <p class="text-xs uppercase tracking-widest text-slate-400 font-semibold mb-5">Acceso Restringido · Mesa de Edición</p>
+
+            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
+                    <input id="login-email" type="email" required placeholder="editor@zacwire.mx" class="w-full rounded-xl border border-borderInk px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-borderInk px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                </div>
+
+                <p id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+
+                <button id="login-btn" type="submit" class="w-full bg-[#121212] hover:bg-stone-800 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2">
+                    <i data-lucide="lock" class="w-4 h-4"></i>
+                    Iniciar sesión en el Panel
+                </button>
+            </form>
+
+            <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <span>Solo cuentas con rol <strong class="text-slate-700">editor</strong> o <strong class="text-slate-700">admin</strong>.</span>
+                <a href="index.html" class="underline hover:text-slate-900">Ver portal</a>
+            </div>
+        </div>
+    </div>
+
     <!-- Sidebar de Navegación -->
-    <aside class="w-full lg:w-64 bg-[#121212] text-white flex flex-col shrink-0">
+    <aside id="app-sidebar" class="hidden w-full lg:w-64 bg-[#121212] text-white flex-col shrink-0">
         <div class="p-5 border-b border-stone-800 flex items-center justify-between lg:block">
             <div>
                 <div class="flex items-center gap-2">
@@ -82,19 +116,23 @@
             </button>
         </nav>
 
-        <div class="hidden lg:block p-4 border-t border-stone-800 text-xs text-stone-400">
+        <div class="hidden lg:block p-4 border-t border-stone-800 text-xs text-stone-400 space-y-3">
             <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-full bg-stone-700 flex items-center justify-center text-white font-semibold">ED</div>
-                <div>
-                    <p class="text-white font-medium">Editor en Turno</p>
-                    <p class="text-[11px]">Turno Matutino · Zacatecas</p>
+                <div id="user-avatar" class="w-8 h-8 rounded-full bg-stone-700 flex items-center justify-center text-white font-semibold">ED</div>
+                <div class="min-w-0">
+                    <p id="user-name" class="text-white font-medium truncate">Editor en Turno</p>
+                    <p id="user-role" class="text-[11px] truncate">Verificando sesión...</p>
                 </div>
             </div>
+            <button onclick="handleLogout()" class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-medium transition-colors">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                Cerrar sesión
+            </button>
         </div>
     </aside>
 
     <!-- Área Principal -->
-    <main class="flex-1 flex flex-col min-w-0">
+    <main id="app-main" class="hidden flex-1 flex flex-col min-w-0">
         <!-- Top Header -->
         <header class="bg-white border-b border-borderInk px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
             <div>
@@ -106,9 +144,12 @@
                     <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                     Recargar Cola
                 </button>
-                <span class="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
+                <button onclick="handleLogout()" class="lg:hidden flex items-center gap-1.5 bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-full font-medium">
+                    Salir
+                </button>
+                <span class="hidden sm:flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    Monitor RSS / Redes Activo
+                    Auth Activo
                 </span>
             </div>
         </header>
@@ -138,9 +179,7 @@
 
             <!-- VISTA 1: Cola de Verificación -->
             <section id="tab-queue" class="space-y-4">
-                <div id="queue-list" class="space-y-4">
-                    <!-- Generado dinámicamente por JS -->
-                </div>
+                <div id="queue-list" class="space-y-4"></div>
             </section>
 
             <!-- VISTA 2: Solicitudes de Acreditación de Periodistas -->
@@ -150,9 +189,7 @@
                         <h3 class="font-semibold text-sm text-slate-900">Solicitudes para Modo Wire (Periodistas)</h3>
                         <span class="text-xs text-slate-500">Validación de medio o trayectoria</span>
                     </div>
-                    <div id="accreditation-list" class="divide-y divide-borderInk">
-                        <!-- Generado dinámicamente por JS -->
-                    </div>
+                    <div id="accreditation-list" class="divide-y divide-borderInk"></div>
                 </div>
             </section>
 
@@ -229,47 +266,29 @@
 
             <!-- VISTA 5: Papelera / Notas Descartadas -->
             <section id="tab-trash" class="hidden space-y-4">
-                <div id="trash-list" class="space-y-4">
-                    <!-- Generado dinámicamente por JS -->
-                </div>
+                <div id="trash-list" class="space-y-4"></div>
             </section>
 
         </div>
     </main>
 
-    <!-- Toast de Notificación (Sin alert) -->
+    <!-- Toast de Notificación -->
     <div id="toast" class="fixed bottom-5 right-5 bg-[#121212] text-white text-xs px-4 py-3 rounded-xl shadow-xl opacity-0 pointer-events-none transition-all duration-300 z-50 flex items-center gap-2">
         <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
         <span id="toast-msg">Acción completada</span>
     </div>
 
     <script>
-        // Conexión en vivo a Supabase
         const SUPABASE_URL = 'https://ntozwirkbllttoxhfjld.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_ejN0F44VqBLL5tAxtzLJcw_vj-Pc48D';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+        let currentUser = null;
+        let currentProfile = null;
         let approvedCount = 0;
         let queueItems = [];
         let trashItems = [];
 
-        // Datos simulados de respaldo si no hay conexión o la tabla está vacía
-        const fallbackQueueItems = [
-            {
-                id: 'demo-1',
-                title: 'Supuesta nevada intensa cubre la plaza principal de Pinos',
-                source: 'Noticias Express Pinos (Facebook)',
-                region: 'Sureste · Pinos',
-                detectedTag: 'ai',
-                detectedLabel: 'Posible contenido generado con IA (89%)',
-                reason: 'El detector visual identificó artefactos en sombras, rostros distorsionados y ausencia de metadatos de cámara.',
-                bias: { left: 10, center: 80, right: 10 },
-                time: 'Demo local',
-                isDemo: true
-            }
-        ];
-
-        // Datos simulados para Acreditaciones de Periodistas
         const accreditations = [
             { id: 101, name: 'Mariana López', media: 'Reportera Independiente · Fresnillo', email: 'm.lopez@ejemplo.mx', status: 'pending' },
             { id: 102, name: 'Carlos Mendoza', media: 'Corresponsal · Zacatecas Centro', email: 'cmendoza@ejemplo.mx', status: 'pending' },
@@ -279,9 +298,95 @@
         document.addEventListener('DOMContentLoaded', async () => {
             renderAccreditations();
             lucide.createIcons();
+            await checkSessionAndRole();
+        });
+
+        async function checkSessionAndRole() {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (!session?.user) {
+                showLoginGate();
+                return;
+            }
+            await verifyEditorProfile(session.user);
+        }
+
+        async function verifyEditorProfile(user) {
+            const { data: profile, error } = await supabaseClient
+                .from('profiles')
+                .select('id, full_name, email, role')
+                .eq('id', user.id)
+                .single();
+
+            if (error || !profile || !['editor', 'admin'].includes(profile.role)) {
+                await supabaseClient.auth.signOut();
+                showLoginGate('Tu cuenta no tiene permisos de editor o administrador en ZacWire.');
+                return;
+            }
+
+            currentUser = user;
+            currentProfile = profile;
+
+            document.getElementById('user-name').textContent = profile.full_name || user.email;
+            document.getElementById('user-role').textContent = `Rol: ${profile.role}`;
+            document.getElementById('user-avatar').textContent = (profile.full_name || user.email).slice(0, 2).toUpperCase();
+
+            document.getElementById('auth-gate').classList.add('hidden');
+            document.getElementById('app-sidebar').classList.remove('hidden');
+            document.getElementById('app-sidebar').classList.add('flex');
+            document.getElementById('app-main').classList.remove('hidden');
+
             await loadQueueFromSupabase();
             await loadTrashFromSupabase();
-        });
+        }
+
+        function showLoginGate(errorMsg = '') {
+            currentUser = null;
+            currentProfile = null;
+            document.getElementById('app-sidebar').classList.add('hidden');
+            document.getElementById('app-main').classList.add('hidden');
+            document.getElementById('auth-gate').classList.remove('hidden');
+
+            const errEl = document.getElementById('login-error');
+            if (errorMsg) {
+                errEl.textContent = errorMsg;
+                errEl.classList.remove('hidden');
+            } else {
+                errEl.classList.add('hidden');
+            }
+            lucide.createIcons();
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value;
+            const btn = document.getElementById('login-btn');
+            const errEl = document.getElementById('login-error');
+
+            errEl.classList.add('hidden');
+            btn.disabled = true;
+            btn.textContent = 'Verificando...';
+
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="lock" class="w-4 h-4"></i> Iniciar sesión en el Panel';
+            lucide.createIcons();
+
+            if (error || !data.user) {
+                errEl.textContent = error?.message || 'Credenciales inválidas.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            await verifyEditorProfile(data.user);
+        }
+
+        async function handleLogout() {
+            await supabaseClient.auth.signOut();
+            showLoginGate();
+            showToast('Sesión cerrada.');
+        }
 
         async function loadQueueFromSupabase() {
             try {
@@ -292,13 +397,10 @@
                     .order('created_at', { ascending: false });
 
                 if (error) {
-                    console.warn('No se pudo leer la cola desde Supabase (revisa RLS):', error.message);
-                    showToast(`Modo respaldo: ${error.message}`);
-                    queueItems = [...fallbackQueueItems];
-                } else if (!data || data.length === 0) {
+                    showToast(`Error al leer cola: ${error.message}`);
                     queueItems = [];
                 } else {
-                    queueItems = data.map(row => ({
+                    queueItems = (data || []).map(row => ({
                         id: row.id,
                         title: row.title,
                         source: row.sources?.name || 'Scraper ZacWire',
@@ -311,14 +413,11 @@
                             center: row.bias_center ?? 34,
                             right: row.bias_right ?? 33
                         },
-                        time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente',
-                        isDemo: false
+                        time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente'
                     }));
-                    showToast(`Cola actualizada: ${queueItems.length} nota(s) desde Supabase.`);
                 }
             } catch (err) {
-                console.error('Error de conexión con Supabase:', err);
-                queueItems = [...fallbackQueueItems];
+                queueItems = [];
             }
             renderQueue();
         }
@@ -332,7 +431,6 @@
                     .order('created_at', { ascending: false });
 
                 if (error) {
-                    console.warn('No se pudo leer la papelera desde Supabase:', error.message);
                     trashItems = [];
                 } else {
                     trashItems = (data || []).map(row => ({
@@ -343,12 +441,10 @@
                         detectedTag: row.tag || 'pending',
                         detectedLabel: formatTagLabel(row.tag, row.boletin_similarity),
                         reason: row.system_reason || row.summary || 'Nota descartada previamente.',
-                        time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente',
-                        isDemo: false
+                        time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente'
                     }));
                 }
             } catch (err) {
-                console.error('Error al cargar papelera:', err);
                 trashItems = [];
             }
             renderTrash();
@@ -365,7 +461,6 @@
             return 'Pendiente de contraste';
         }
 
-        // Cambiar pestañas
         function switchTab(tab) {
             ['queue', 'accreditations', 'alert', 'sources', 'trash'].forEach(t => {
                 document.getElementById(`tab-${t}`).classList.add('hidden');
@@ -468,20 +563,24 @@
             if (idx === -1) return;
             const item = queueItems[idx];
 
-            if (!item.isDemo) {
-                const payload = action === 'approve'
-                    ? { status: 'published', editor_verified: true, published_at: new Date().toISOString() }
-                    : { status: 'rejected', editor_verified: false };
-
-                const { error } = await supabaseClient
-                    .from('articles')
-                    .update(payload)
-                    .eq('id', item.id);
-
-                if (error) {
-                    showToast(`No se pudo actualizar en Supabase: ${error.message}`);
-                    return;
+            const payload = action === 'approve'
+                ? {
+                    status: 'published',
+                    editor_verified: true,
+                    verified_by: currentUser?.id || null,
+                    verified_at: new Date().toISOString(),
+                    published_at: new Date().toISOString()
                 }
+                : { status: 'rejected', editor_verified: false };
+
+            const { error } = await supabaseClient
+                .from('articles')
+                .update(payload)
+                .eq('id', item.id);
+
+            if (error) {
+                showToast(`No se pudo actualizar en Supabase: ${error.message}`);
+                return;
             }
 
             queueItems.splice(idx, 1);
@@ -548,16 +647,14 @@
             if (idx === -1) return;
             const item = trashItems[idx];
 
-            if (!item.isDemo) {
-                const { error } = await supabaseClient
-                    .from('articles')
-                    .update({ status: 'in_queue', editor_verified: false })
-                    .eq('id', item.id);
+            const { error } = await supabaseClient
+                .from('articles')
+                .update({ status: 'in_queue', editor_verified: false })
+                .eq('id', item.id);
 
-                if (error) {
-                    showToast(`No se pudo restaurar en Supabase: ${error.message}`);
-                    return;
-                }
+            if (error) {
+                showToast(`No se pudo restaurar en Supabase: ${error.message}`);
+                return;
             }
 
             trashItems.splice(idx, 1);
@@ -596,27 +693,25 @@
                 'Contradicción con reportes locales': 'contradiction'
             };
 
-            try {
-                const { error } = await supabaseClient.from('articles').insert([{
-                    title: `[${mun}] ${title}`,
-                    summary: note,
-                    wire_note: note,
-                    tag: tagMap[tagLabel] || 'pending',
-                    status: 'published',
-                    is_breaking: true,
-                    editor_verified: true,
-                    published_at: new Date().toISOString()
-                }]);
+            const { error } = await supabaseClient.from('articles').insert([{
+                title: `[${mun}] ${title}`,
+                summary: note,
+                wire_note: note,
+                tag: tagMap[tagLabel] || 'pending',
+                status: 'published',
+                is_breaking: true,
+                editor_verified: true,
+                verified_by: currentUser?.id || null,
+                verified_at: new Date().toISOString(),
+                published_at: new Date().toISOString()
+            }]);
 
-                if (error) {
-                    showToast(`Aviso Supabase: ${error.message}`);
-                } else {
-                    showToast(`Alerta guardada en Supabase y enviada: [${mun}] ${title}`);
-                }
-            } catch (err) {
-                showToast(`Alerta urgente enviada (modo local): [${mun}] ${title}`);
+            if (error) {
+                showToast(`Error al publicar alerta: ${error.message}`);
+            } else {
+                showToast(`Alerta publicada en Wire: [${mun}] ${title}`);
+                e.target.reset();
             }
-            e.target.reset();
         }
 
         function showToast(msg) {
