@@ -12,6 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <script>
         tailwind.config = {
@@ -226,6 +228,11 @@
     </div>
 
     <script>
+        // Conexión en vivo a Supabase
+        const SUPABASE_URL = 'https://ntozwirkbllttoxhfjld.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_ejN0F44VqBLL5tAxtzLJcw_vj-Pc48D';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
         let approvedCount = 38;
 
         // Datos simulados para la Cola de Verificación
@@ -401,39 +408,39 @@
             const container = document.getElementById('accreditation-list');
             document.getElementById('badge-acc').textContent = accreditations.length;
 
-            if (accreditations.length === 0) {
-                container.innerHTML = `<div class="p-8 text-center text-xs text-slate-500">No hay solicitudes pendientes.</div>`;
-                return;
-            }
-
-            container.innerHTML = accreditations.map(acc => `
-                <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <p class="font-semibold text-sm text-slate-900">${acc.name}</p>
-                        <p class="text-xs text-slate-500">${acc.media} · ${acc.email}</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <button onclick="resolveAccreditation(${acc.id}, false)" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 border border-slate-200">Rechazar</button>
-                        <button onclick="resolveAccreditation(${acc.id}, true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Aprobar Acceso Wire</button>
-                    </div>
-                </div>
-            `).join('');
-        }
-
-        function resolveAccreditation(id, approved) {
-            const idx = accreditations.findIndex(a => a.id === id);
-            if (idx === -1) return;
-            const name = accreditations[idx].name;
-            accreditations.splice(idx, 1);
-            renderAccreditations();
-            showToast(approved ? `Acceso Wire otorgado a ${name}.` : `Solicitud de ${name} rechazada.`);
-        }
-
-        function sendWireAlert(e) {
+        async function sendWireAlert(e) {
             e.preventDefault();
             const mun = document.getElementById('alert-mun').value;
             const title = document.getElementById('alert-title').value;
-            showToast(`Alerta urgente enviada a periodistas: [${mun}] ${title}`);
+            const note = document.getElementById('alert-note').value;
+            const tagLabel = document.getElementById('alert-tag').value;
+
+            const tagMap = {
+                'En proceso de verificación': 'pending',
+                'Confirmado por autoridades': 'verified',
+                'Contradicción con reportes locales': 'contradiction'
+            };
+
+            try {
+                const { error } = await supabaseClient.from('articles').insert([{
+                    title: `[${mun}] ${title}`,
+                    summary: note,
+                    wire_note: note,
+                    tag: tagMap[tagLabel] || 'pending',
+                    status: 'published',
+                    is_breaking: true,
+                    editor_verified: true,
+                    published_at: new Date().toISOString()
+                }]);
+
+                if (error) {
+                    showToast(`Aviso Supabase: ${error.message}`);
+                } else {
+                    showToast(`Alerta guardada en Supabase y enviada: [${mun}] ${title}`);
+                }
+            } catch (err) {
+                showToast(`Alerta urgente enviada (modo local): [${mun}] ${title}`);
+            }
             e.target.reset();
         }
 

@@ -19,6 +19,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
     <script>
         tailwind.config = {
@@ -430,6 +432,11 @@
     </div>
 
     <script>
+        // Conexión en vivo a Supabase
+        const SUPABASE_URL = 'https://ntozwirkbllttoxhfjld.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_ejN0F44VqBLL5tAxtzLJcw_vj-Pc48D';
+        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
         // Estado de la aplicación
         let currentMode = 'reader'; // 'reader' | 'wire'
         let currentRegion = 'all';
@@ -545,13 +552,62 @@
         ];
 
         // Inicialización
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             renderVideoCarousel();
             renderFeed();
             lucide.createIcons();
             updateClock();
             setInterval(updateClock, 30000);
+            await loadLiveArticlesFromSupabase();
         });
+
+        // Cargar noticias publicadas desde Supabase (mantiene datos demo si la tabla está vacía)
+        async function loadLiveArticlesFromSupabase() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('articles')
+                    .select('*, regions(name), municipalities(name), sources(name, tier)')
+                    .eq('status', 'published')
+                    .order('published_at', { ascending: false })
+                    .limit(20);
+
+                if (error || !data || data.length === 0) return;
+
+                const mapped = data.map(row => ({
+                    id: row.id,
+                    title: row.title,
+                    summary: row.summary,
+                    region: row.regions?.name || 'Centro',
+                    municipality: row.municipalities?.name || 'Zacatecas',
+                    time: 'Reciente · Supabase',
+                    sourceCount: 1,
+                    sourceTier: row.sources?.name || 'Red ZacWire',
+                    bias: {
+                        left: row.bias_left ?? 33,
+                        center: row.bias_center ?? 34,
+                        right: row.bias_right ?? 33
+                    },
+                    statusTag: row.tag || 'verified',
+                    statusLabel: row.tag === 'contradiction'
+                        ? 'Contradicción con reportes locales'
+                        : row.tag === 'boletin'
+                            ? 'Boletín Oficial'
+                            : row.tag === 'ai'
+                                ? 'Contenido generado con IA'
+                                : 'Confirmado',
+                    image: row.image_url || 'https://placehold.co/800x420/1e293b/e2e8f0?text=ZacWire+En+Vivo',
+                    wireNote: row.wire_note || 'Verificado desde el Panel del Editor.',
+                    editorVerified: row.editor_verified
+                }));
+
+                // Insertar las notas reales al principio del feed
+                newsData.unshift(...mapped);
+                renderFeed();
+                showToast(`Conectado a Supabase: ${mapped.length} nota(s) en vivo cargadas.`);
+            } catch (err) {
+                console.log('Modo local activo (sin conexión a Supabase):', err);
+            }
+        }
 
         function updateClock() {
             const now = new Date();
