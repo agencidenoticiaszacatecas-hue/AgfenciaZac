@@ -60,7 +60,7 @@
             <button onclick="switchTab('queue')" id="nav-queue" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-white text-black whitespace-nowrap transition-all">
                 <i data-lucide="inbox" class="w-4 h-4"></i>
                 <span>Cola de Verificación</span>
-                <span id="badge-queue" class="ml-auto bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">4</span>
+                <span id="badge-queue" class="ml-auto bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
             </button>
             <button onclick="switchTab('accreditations')" id="nav-accreditations" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all">
                 <i data-lucide="badge-check" class="w-4 h-4"></i>
@@ -97,6 +97,10 @@
                 <p id="page-subtitle" class="text-xs text-slate-500 mt-0.5">Revisa y aprueba las etiquetas automáticas de IA, Boletín Oficial y Bias antes de publicarlas en la app.</p>
             </div>
             <div class="flex items-center gap-2 text-xs">
+                <button onclick="loadQueueFromSupabase()" class="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-full font-medium transition-colors">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                    Recargar Cola
+                </button>
                 <span class="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                     Monitor RSS / Redes Activo
@@ -111,19 +115,19 @@
             <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="kpi-bar">
                 <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pendientes Hoy</p>
-                    <p class="text-2xl font-bold text-slate-900 mt-1" id="kpi-pending">4</p>
+                    <p class="text-2xl font-bold text-slate-900 mt-1" id="kpi-pending">0</p>
                 </div>
                 <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-purple-600">Alertas IA</p>
-                    <p class="text-2xl font-bold text-purple-700 mt-1">1</p>
+                    <p class="text-2xl font-bold text-purple-700 mt-1" id="kpi-ai">0</p>
                 </div>
                 <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Boletines Detectados</p>
-                    <p class="text-2xl font-bold text-slate-900 mt-1">14</p>
+                    <p class="text-2xl font-bold text-slate-900 mt-1" id="kpi-boletin">0</p>
                 </div>
                 <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">Aprobados (24h)</p>
-                    <p class="text-2xl font-bold text-emerald-700 mt-1" id="kpi-approved">38</p>
+                    <p class="text-2xl font-bold text-emerald-700 mt-1" id="kpi-approved">0</p>
                 </div>
             </div>
 
@@ -233,12 +237,13 @@
         const SUPABASE_KEY = 'sb_publishable_ejN0F44VqBLL5tAxtzLJcw_vj-Pc48D';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-        let approvedCount = 38;
+        let approvedCount = 0;
+        let queueItems = [];
 
-        // Datos simulados para la Cola de Verificación
-        const queueItems = [
+        // Datos simulados de respaldo si no hay conexión o la tabla está vacía
+        const fallbackQueueItems = [
             {
-                id: 1,
+                id: 'demo-1',
                 title: 'Supuesta nevada intensa cubre la plaza principal de Pinos',
                 source: 'Noticias Express Pinos (Facebook)',
                 region: 'Sureste · Pinos',
@@ -246,40 +251,8 @@
                 detectedLabel: 'Posible contenido generado con IA (89%)',
                 reason: 'El detector visual identificó artefactos en sombras, rostros distorsionados y ausencia de metadatos de cámara.',
                 bias: { left: 10, center: 80, right: 10 },
-                time: 'Hace 8 min'
-            },
-            {
-                id: 2,
-                title: 'Gobierno estatal inaugura rehabilitación de tramo carretero en Fresnillo',
-                source: 'Portal Regional del Mineral',
-                region: 'Región Fresnillo · Fresnillo',
-                detectedTag: 'boletin',
-                detectedLabel: 'Boletín Oficial (96% similitud)',
-                reason: 'El texto coincide de forma íntegra con el comunicado CS-418 enviado por la vocería hace 25 minutos.',
-                bias: { left: 45, center: 45, right: 10 },
-                time: 'Hace 19 min'
-            },
-            {
-                id: 3,
-                title: 'Vecinos reportan falta de agua en 5 colonias de Guadalupe pese a comunicado de normalización',
-                source: 'Reporte Ciudadano Gpe (X) vs. Comunicado',
-                region: 'Centro · Guadalupe',
-                detectedTag: 'contradiction',
-                detectedLabel: 'Contradicción con fuente oficial',
-                reason: 'El organismo operador reportó servicio restablecido a las 08:00, pero hay 6 videos recientes sin suministro.',
-                bias: { left: 25, center: 40, right: 35 },
-                time: 'Hace 31 min'
-            },
-            {
-                id: 4,
-                title: 'Acuerdan ampliación de horario en centro de salud de Mazapil',
-                source: 'La Voz del Semidesierto',
-                region: 'Semidesierto · Mazapil',
-                detectedTag: 'verified',
-                detectedLabel: 'Confirmado por 2 fuentes',
-                reason: 'Contraste exitoso con la jurisdicción sanitaria y el ayuntamiento local.',
-                bias: { left: 20, center: 60, right: 20 },
-                time: 'Hace 45 min'
+                time: 'Demo local',
+                isDemo: true
             }
         ];
 
@@ -290,11 +263,62 @@
             { id: 103, name: 'Sofía Ramírez', media: 'Radio Regional Los Cañones', email: 's.ramirez@ejemplo.mx', status: 'pending' }
         ];
 
-        document.addEventListener('DOMContentLoaded', () => {
-            renderQueue();
+        document.addEventListener('DOMContentLoaded', async () => {
             renderAccreditations();
             lucide.createIcons();
+            await loadQueueFromSupabase();
         });
+
+        async function loadQueueFromSupabase() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('articles')
+                    .select('*, regions(name), municipalities(name), sources(name)')
+                    .eq('status', 'in_queue')
+                    .order('created_at', { ascending: false });
+
+                if (error) {
+                    console.warn('No se pudo leer la cola desde Supabase (revisa RLS):', error.message);
+                    showToast(`Modo respaldo: ${error.message}`);
+                    queueItems = [...fallbackQueueItems];
+                } else if (!data || data.length === 0) {
+                    queueItems = [];
+                } else {
+                    queueItems = data.map(row => ({
+                        id: row.id,
+                        title: row.title,
+                        source: row.sources?.name || 'Scraper ZacWire',
+                        region: `${row.regions?.name || 'Zacatecas'}${row.municipalities?.name ? ' · ' + row.municipalities.name : ''}`,
+                        detectedTag: row.tag || 'pending',
+                        detectedLabel: formatTagLabel(row.tag, row.boletin_similarity),
+                        reason: row.system_reason || row.summary || 'Lista para revisión editorial.',
+                        bias: {
+                            left: row.bias_left ?? 33,
+                            center: row.bias_center ?? 34,
+                            right: row.bias_right ?? 33
+                        },
+                        time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente',
+                        isDemo: false
+                    }));
+                    showToast(`Cola actualizada: ${queueItems.length} nota(s) desde Supabase.`);
+                }
+            } catch (err) {
+                console.error('Error de conexión con Supabase:', err);
+                queueItems = [...fallbackQueueItems];
+            }
+            renderQueue();
+        }
+
+        function formatTagLabel(tag, similarity) {
+            if (tag === 'ai') return 'Posible contenido generado con IA';
+            if (tag === 'boletin') {
+                const pct = similarity ? ` (${Math.round(similarity * 100)}% similitud)` : '';
+                return `Boletín Oficial${pct}`;
+            }
+            if (tag === 'contradiction') return 'Contradicción con fuente oficial';
+            if (tag === 'verified') return 'Confirmado';
+            return 'Pendiente de contraste';
+        }
 
         // Cambiar pestañas
         function switchTab(tab) {
@@ -329,13 +353,15 @@
             const container = document.getElementById('queue-list');
             document.getElementById('badge-queue').textContent = queueItems.length;
             document.getElementById('kpi-pending').textContent = queueItems.length;
+            document.getElementById('kpi-ai').textContent = queueItems.filter(i => i.detectedTag === 'ai').length;
+            document.getElementById('kpi-boletin').textContent = queueItems.filter(i => i.detectedTag === 'boletin').length;
 
             if (queueItems.length === 0) {
                 container.innerHTML = `
                     <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
                         <i data-lucide="check-circle" class="w-10 h-10 text-emerald-500 mx-auto mb-2"></i>
                         <h3 class="font-semibold text-slate-900">Todo verificado</h3>
-                        <p class="text-xs text-slate-500 mt-1">No hay elementos pendientes en la cola editorial por ahora.</p>
+                        <p class="text-xs text-slate-500 mt-1">No hay elementos pendientes en la cola editorial en Supabase por ahora.</p>
                     </div>`;
                 lucide.createIcons();
                 return;
@@ -376,10 +402,10 @@
                         </div>
 
                         <div class="flex items-center gap-2">
-                            <button onclick="resolveQueue(${item.id}, 'reject')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors">
+                            <button onclick="resolveQueue('${item.id}', 'reject')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors">
                                 Descartar
                             </button>
-                            <button onclick="resolveQueue(${item.id}, 'approve')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
+                            <button onclick="resolveQueue('${item.id}', 'approve')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
                                 <i data-lucide="check" class="w-3.5 h-3.5"></i>
                                 Aprobar y Publicar
                             </button>
@@ -390,9 +416,27 @@
             lucide.createIcons();
         }
 
-        function resolveQueue(id, action) {
-            const idx = queueItems.findIndex(i => i.id === id);
+        async function resolveQueue(id, action) {
+            const idx = queueItems.findIndex(i => String(i.id) === String(id));
             if (idx === -1) return;
+            const item = queueItems[idx];
+
+            if (!item.isDemo) {
+                const payload = action === 'approve'
+                    ? { status: 'published', editor_verified: true, published_at: new Date().toISOString() }
+                    : { status: 'rejected', editor_verified: false };
+
+                const { error } = await supabaseClient
+                    .from('articles')
+                    .update(payload)
+                    .eq('id', item.id);
+
+                if (error) {
+                    showToast(`No se pudo actualizar en Supabase: ${error.message}`);
+                    return;
+                }
+            }
+
             queueItems.splice(idx, 1);
             if (action === 'approve') {
                 approvedCount++;
@@ -407,6 +451,18 @@
         function renderAccreditations() {
             const container = document.getElementById('accreditation-list');
             document.getElementById('badge-acc').textContent = accreditations.length;
+            container.innerHTML = accreditations.map(acc => `
+                <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <p class="font-semibold text-sm text-slate-900">${acc.name}</p>
+                        <p class="text-xs text-slate-500">${acc.media} · ${acc.email}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">Pendiente</span>
+                    </div>
+                </div>
+            `).join('');
+        }
 
         async function sendWireAlert(e) {
             e.preventDefault();
