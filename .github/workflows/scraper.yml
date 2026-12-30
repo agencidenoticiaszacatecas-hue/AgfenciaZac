@@ -1,4 +1,4 @@
-name: ZacWire - Monitor Automático de Noticias
+name: ZacWire - Monitor Automatico de Noticias
 
 on:
 schedule:
@@ -9,7 +9,7 @@ jobs:
 run-scraper:
 runs-on: ubuntu-latest
 steps:
-- name: Descargar código del repositorio
+- name: Descargar codigo del repositorio
 uses: actions/checkout@v4
 
   - name: Configurar Python
