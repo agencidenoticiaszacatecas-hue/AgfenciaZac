@@ -1,0 +1,271 @@
+"""
+ZacWire - Prototipo de Motor de Monitoreo, Ingesta y Detección Automática
+------------------------------------------------------------------------
+Este script ilustra cómo automatizar la recolección de noticias de Zacatecas,
+detectar si una nota es un "Boletín Oficial" (copy-paste) y clasificarla
+por municipio/región antes de enviarla a la Cola de Verificación del Editor.
+
+Dependencias sugeridas para producción:
+  pip install feedparser requests beautifulsoup4
+"""
+
+import json
+import os
+import re
+from datetime import datetime
+from difflib import SequenceMatcher
+from typing import Dict, List, Optional
+
+# Intentar importar librerías externas (opcional para que el demo corra siempre)
+try:
+    import feedparser
+    HAS_FEEDPARSER = True
+except ImportError:
+    HAS_FEEDPARSER = False
+
+try:
+    import requests
+    HAS_REQUESTS = True
+except ImportError:
+    HAS_REQUESTS = False
+
+
+# ==============================================================================
+# 1. CONFIGURACIÓN: SUPABASE, REGIONES Y PALABRAS CLAVE DE ZACATECAS
+# ==============================================================================
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
+
+from datetime import datetime
+from difflib import SequenceMatcher
+from typing import Dict, List, Optional
+
+# Intentar importar librerías externas (opcional para que el demo corra siempre)
+try:
+    import feedparser
+    HAS_FEEDPARSER = True
+except ImportError:
+    HAS_FEEDPARSER = False
+
+
+# ==============================================================================
+# 1. CONFIGURACIÓN: REGIONES Y PALABRAS CLAVE DE ZACATECAS
+# ==============================================================================
+
+REGIONES_ZACATECAS = {
+    "Centro": ["zacatecas", "guadalupe", "morelos", "vetagrande", "trancoso", "pánuco", "panuco"],
+    "Fresnillo": ["fresnillo", "calera", "valparaíso", "valparaiso", "sain alto", "enrique estrada"],
+    "Semidesierto": ["mazapil", "concepción del oro", "concepcion del oro", "melchor ocampo", "el salvador"],
+    "Cañones": ["jerez", "tlaltenango", "jalpa", "nochistlán", "nochistlan", "juchipila", "villanueva"],
+    "Sureste": ["río grande", "rio grande", "sombrerete", "miguel auza", "juan aldama", "loreto", "pinos"]
+}
+
+# Fuentes de ejemplo (en producción se cargan desde Supabase/Firebase)
+FUENTES_MONITOREO = [
+    {
+        "nombre": "Medio Estatal Ejemplo",
+        "tier": "Gran Alcance",
+        "tipo": "rss",
+        "url": "https://ejemplo-zacatecas.mx/rss.xml",
+        "bias_base": {"left": 30, "center": 50, "right": 20}
+    },
+    {
+        "nombre": "Portal Regional del Mineral",
+        "tier": "Mediano Alcance",
+        "tipo": "rss",
+        "url": "https://regional-fresnillo.mx/feed",
+        "bias_base": {"left": 25, "center": 45, "right": 30}
+    }
+]
+
+
+# ==============================================================================
+# 2. FUNCIONES DE ANÁLISIS (BOLETÍN OFICIAL, REGIÓN E IA)
+# ==============================================================================
+
+def detectar_region_y_municipio(texto: str) -> tuple[str, str]:
+    """Identifica el municipio y región mencionados en el titular o resumen."""
+    texto_limpio = texto.lower()
+    for region, municipios in REGIONES_ZACATECAS.items():
+        for mun in municipios:
+            # Búsqueda de palabra completa para evitar falsos positivos
+            if re.search(rf"\b{re.escape(mun)}\b", texto_limpio):
+                return region, mun.title()
+    return "Centro", "Zacatecas"  # Valor por defecto si es nota estatal
+
+
+def calcular_similitud_boletin(texto_nota: str, boletines_oficiales: List[str]) -> float:
+    """
+    Compara el texto de la nota contra los comunicados oficiales recientes.
+    Devuelve un porcentaje de similitud (0.0 a 1.0).
+    Si es >= 0.75 (75%), se sugiere la etiqueta 'Boletín Oficial (Copy-Paste)'.
+    """
+    mejor_similitud = 0.0
+    nota_norm = " ".join(texto_nota.lower().split())
+
+    for boletin in boletines_oficiales:
+        bol_norm = " ".join(boletin.lower().split())
+        ratio = SequenceMatcher(None, nota_norm, bol_norm).ratio()
+        if ratio > mejor_similitud:
+            mejor_similitud = ratio
+
+    return round(mejor_similitud, 2)
+
+
+def evaluar_alerta_editorial(nota: Dict, boletines_oficiales: List[str]) -> Dict:
+    """
+    Ejecuta las reglas automáticas antes de enviar la nota al Panel del Editor.
+    En producción, aquí también se puede llamar a una API de IA (ej. Gemini)
+    para resumen y análisis de sesgo semántico.
+    """
+    texto_completo = f"{nota['titulo']} {nota['resumen']}"
+    region, municipio = detectar_region_y_municipio(texto_completo)
+    similitud_boletin = calcular_similitud_boletin(nota["resumen"], boletines_oficiales)
+
+    # Determinar etiqueta sugerida para el editor humano
+    if similitud_boletin >= 0.75:
+        tag_sugerido = "boletin"
+        razon = f"Coincidencia del {int(similitud_boletin * 100)}% con un comunicado oficial reciente."
+    elif "ia" in nota.get("senales_visuales", []) or "generada" in texto_completo.lower():
+        tag_sugerido = "ai"
+        razon = "Se detectaron indicios de contenido generado con IA. Requiere revisión humana."
+    else:
+        tag_sugerido = "pending"
+        razon = "Nota nueva lista para contraste editorial en el Wire."
+
+    return {
+        "titulo": nota["titulo"],
+        "fuente": nota["fuente"],
+        "tier": nota["tier"],
+        "region": region,
+        "municipio": municipio,
+        "fecha_ingesta": datetime.now().isoformat(),
+        "tag_sugerido": tag_sugerido,
+        "similitud_boletin": similitud_boletin,
+        "razon_sistema": razon,
+        "bias_estimado": nota["bias_base"],
+        "requiere_aprobacion_editor": True  # Regla clave de ZacWire
+    }
+
+
+# ==============================================================================
+# 3. RECOLECCIÓN (RSS REAL O DATOS DE SIMULACIÓN)
+# ==============================================================================
+
+def obtener_noticias_rss(url: str) -> List[Dict]:
+    """Lee un feed RSS real usando feedparser con manejo de errores."""
+    if not HAS_FEEDPARSER:
+        return []
+    try:
+        feed = feedparser.parse(url)
+        resultados = []
+        for entry in feed.entries[:5]:
+            resultados.append({
+                "titulo": entry.get("title", "Sin título"),
+                "resumen": entry.get("summary", ""),
+                "link": entry.get("link", "")
+            })
+        return resultados
+    except Exception as e:
+        print(f"[ERROR] No se pudo leer el feed {url}: {e}")
+        return []
+
+
+def ejecutar_ciclo_monitoreo() -> List[Dict]:
+    """Ejecuta un ciclo completo de ingesta y análisis."""
+    print("Iniciando ciclo de monitoreo ZacWire...")
+
+    # Comunicados oficiales del día (obtenidos de vocería / ayuntamientos)
+    boletines_oficiales_hoy = [
+        (
+            "El Gobierno del Estado de Zacatecas informa que se realizó la rehabilitación "
+            "integral de la red hidráulica en la zona centro con una inversión conjunta "
+            "para beneficiar a miles de familias zacatecanas."
+        )
+    ]
+
+    # Notas simuladas (como las que llegarían de RSS y páginas hiperlocales)
+    notas_crudas = [
+        {
+            "titulo": "Rehabilitan red hidráulica en zona centro de Zacatecas",
+            "resumen": (
+                "El Gobierno del Estado de Zacatecas informa que se realizó la rehabilitación "
+                "integral de la red hidráulica en la zona centro con una inversión conjunta "
+                "para beneficiar a miles de familias zacatecanas."
+            ),
+            "fuente": "Portal Capitalino",
+            "tier": "Mediano Alcance",
+            "bias_base": {"left": 40, "center": 50, "right": 10}
+        },
+        {
+            "titulo": "Reportan afectaciones por lluvia en colonias de Fresnillo",
+            "resumen": "Vecinos y páginas locales compartieron videos de encharcamientos en la zona norte de Fresnillo tras la tormenta.",
+            "fuente": "Reporte Ciudadano Fresnillo (Facebook)",
+            "tier": "Hiperlocal",
+            "bias_base": {"left": 15, "center": 70, "right": 15}
+        },
+        {
+            "titulo": "Viralizan fotografía de supuesta nevada en Pinos",
+            "resumen": "En redes sociales circula una imagen generada que muestra la plaza principal cubierta de nieve.",
+            "fuente": "Pinos Al Día (X)",
+            "tier": "Hiperlocal",
+            "bias_base": {"left": 10, "center": 80, "right": 10},
+            "senales_visuales": ["ia"]
+        }
+    ]
+
+    cola_editor = []
+    for nota in notas_crudas:
+        try:
+            procesada = evaluar_alerta_editorial(nota, boletines_oficiales_hoy)
+            cola_editor.append(procesada)
+        except Exception as e:
+            print(f"[ERROR] Fallo al procesar nota '{nota.get('titulo')}': {e}")
+
+    print(f"Ciclo completado: {len(cola_editor)} notas enviadas a la Cola del Editor.")
+    return cola_editor
+
+
+def enviar_a_supabase(notas: List[Dict]) -> None:
+    """Inserta las notas procesadas en la tabla public.articles de Supabase."""
+    if not SUPABASE_URL or not SUPABASE_KEY or not HAS_REQUESTS:
+        print("[INFO] Sin credenciales de Supabase o sin librería 'requests'. Modo solo impresión.")
+        return
+
+    endpoint = f"{SUPABASE_URL}/rest/v1/articles"
+    headers = {
+        "apikey": SUPABASE_KEY,
+        "Authorization": f"Bearer {SUPABASE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "return=minimal"
+    }
+
+    for nota in notas:
+        payload = {
+            "title": nota["titulo"],
+            "summary": f"[{nota['municipio']}] ({nota['fuente']}) {nota['razon_sistema']}",
+            "status": "in_queue",
+            "tag": nota["tag_sugerido"],
+            "boletin_similarity": nota["similitud_boletin"],
+            "system_reason": nota["razon_sistema"],
+            "bias_left": nota["bias_estimado"]["left"],
+            "bias_center": nota["bias_estimado"]["center"],
+            "bias_right": nota["bias_estimado"]["right"],
+            "editor_verified": False
+        }
+        try:
+            resp = requests.post(endpoint, headers=headers, json=payload, timeout=15)
+            if resp.status_code in (200, 201):
+                print(f"[OK] Insertada en Supabase: {nota['titulo']}")
+            else:
+                print(f"[AVISO] Supabase respondió {resp.status_code}: {resp.text}")
+        except Exception as e:
+            print(f"[ERROR] No se pudo enviar a Supabase '{nota['titulo']}': {e}")
+
+
+if __name__ == "__main__":
+    resultado = ejecutar_ciclo_monitoreo()
+    enviar_a_supabase(resultado)
+    # Imprimir el JSON como registro en los logs de GitHub Actions
+    print(json.dumps(resultado, indent=2, ensure_ascii=False))
