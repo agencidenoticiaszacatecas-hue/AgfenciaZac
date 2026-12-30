@@ -15,7 +15,7 @@ import re
 from datetime import datetime
 from difflib import SequenceMatcher
 from html import unescape
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 # Intentar importar librerías externas (opcional para que el demo corra siempre)
@@ -137,175 +137,69 @@ def detectar_region_y_municipio(texto: str) -> tuple[str, str]:
     return "Centro", "Zacatecas"  # Valor por defecto si es nota estatal
 
 
-def calcular_similitud_boletin(texto_nota: str, boletines_oficiales: List[str]) -> float:
-    """
-    Compara el texto de la nota contra los comunicados oficiales recientes.
-    Devuelve un porcentaje de similitud (0.0 a 1.0).
-    Si es >= 0.75 (75%), se sugiere la etiqueta 'Boletín Oficial (Copy-Paste)'.
-    """
-    mejor_similitud = 0.0
-    nota_norm = " ".join(texto_nota.lower().split())
-
-    for boletin in boletines_oficiales:
-        bol_norm = " ".join(boletin.lower().split())
-        ratio = SequenceMatcher(None, nota_norm, bol_norm).ratio()
-        if ratio > mejor_similitud:
-            mejor_similitud = ratio
-
-    return round(mejor_similitud, 2)
-
-
-def evaluar_alerta_editorial(nota: Dict, boletines_oficiales: List[str]) -> Dict:
-    """
-    Ejecuta las reglas automáticas antes de enviar la nota al Panel del Editor.
-    En producción, aquí también se puede llamar a una API de IA (ej. Gemini)
-    para resumen y análisis de sesgo semántico.
-    """
-    texto_completo = f"{nota['titulo']} {nota['resumen']}"
-    region, municipio = detectar_region_y_municipio(texto_completo)
-    similitud_boletin = calcular_similitud_boletin(nota["resumen"], boletines_oficiales)
-
-    # Determinar etiqueta sugerida para el editor humano
-    if similitud_boletin >= 0.75:
-        tag_sugerido = "boletin"
-        razon = f"Coincidencia del {int(similitud_boletin * 100)}% con un comunicado oficial reciente."
-    elif "ia" in nota.get("senales_visuales", []) or "generada" in texto_completo.lower():
-        tag_sugerido = "ai"
-        razon = "Se detectaron indicios de contenido generado con IA. Requiere revisión humana."
-    else:
-        tag_sugerido = "pending"
-        razon = "Nota nueva lista para contraste editorial en el Wire."
-
-    return {
-        "titulo": nota["titulo"],
-        "fuente": nota["fuente"],
-        "tier": nota["tier"],
-        "region": region,
-        "municipio": municipio,
-        "fecha_ingesta": datetime.now().isoformat(),
-        "tag_sugerido": tag_sugerido,
-        "similitud_boletin": similitud_boletin,
-        "razon_sistema": razon,
-        "bias_estimado": nota["bias_base"],
-        "original_url": nota.get("link") or None,
-        "requiere_aprobacion_editor": True  # Regla clave de ZacWire
+def _normalizar_tokens_cotejo(titulo: str) -> Set[str]:
+    """Extrae palabras clave relevantes para cruzar notas entre distintos medios."""
+    stop = {
+        "de", "la", "el", "en", "y", "a", "los", "las", "del", "por", "con",
+        "para", "un", "una", "en", "se", "al", "lo", "que", "zacatecas", "tras"
     }
+    palabras = re.findall(r"[a-záéíóúñ]{4,}", (titulo or "").lower())
+    return {p for p in palabras if p not in stop}
 
 
-# ==============================================================================
-# 3. RECOLECCIÓN (RSS REAL O DATOS DE SIMULACIÓN)
-# ==============================================================================
+def _similitud_titular(a: str, b: str) -> float:
+    """Combina similitud de secuencia y coincidencia de tokens para cotejo rápido."""
+    seq = SequenceMatcher(None, (a or "").lower(), (b or "").lower()).ratio()
+    toks_a, toks_b = _normalizar_tokens_cotejo(a), _normalizar_tokens_cotejo(b)
+    if not toks_a or not toks_b:
+        return seq
+    jaccard = len(toks_a & toks_b) / len(toks_a | toks_b)
+    return max(seq, jaccard)
 
-def obtener_noticias_rss(url: str, limite: int = 5) -> List[Dict]:
-    """Lee un feed RSS real usando feedparser (con requests + timeout) y manejo de errores."""
-    if not HAS_FEEDPARSER:
-        print("[INFO] feedparser no instalado; omitiendo RSS.")
-        return []
-    try:
-        if HAS_REQUESTS:
-            resp = requests.get(
-                url,
-                timeout=12,
-                headers={"User-Agent": "ZacWireMonitor/1.0 (+https://zacwire.mx)"}
+
+def aplicar_cotejo_cruzado(cola_editor: List[Dict], recientes_supabase: List[Dict]) -> List[Dict]:
+    """
+    Cruza cada nota contra otras notas del ciclo y recientes en Supabase.
+    Si 2+ fuentes distintas cubren el mismo hecho, eleva el cotejo automático.
+    """
+    for idx, nota in enumerate(cola_editor):
+        coincidencias: List[str] = []
+        contradiccion = False
+
+        # 1. Cotejo contra otras notas del mismo ciclo
+        for jdx, otra in enumerate(cola_editor):
+            if idx == jdx or otra["fuente"] == nota["fuente"]:
+                continue
+            if _similitud_titular(nota["titulo"], otra["titulo"]) >= 0.52:
+                coincidencias.append(otra["fuente"])
+
+        # 2. Cotejo contra notas recientes en Supabase
+        for prev in recientes_supabase:
+            prev_title = prev.get("title") or ""
+            if _similitud_titular(nota["titulo"], prev_title) >= 0.55:
+                coincidencias.append("historial_supabase")
+
+        # Detección simple de señales de contradicción en titulares cruzados
+        texto_lower = nota["titulo"].lower()
+        if coincidencias and any(k in texto_lower for k in ("desmiente", "niega", "contradice", "aclara", "falso")):
+            contradiccion = True
+
+        fuentes_unicas = sorted(set(coincidencias))
+        nota["cotejo_fuentes"] = fuentes_unicas
+
+        if contradiccion:
+            nota["tag_sugerido"] = "contradiction"
+            nota["razon_sistema"] = (
+                f"Posible contradicción detectada al cotejar con {len(fuentes_unicas)} fuente(s). "
+                + nota["razon_sistema"]
             )
-            resp.raise_for_status()
-            feed = feedparser.parse(resp.text)
-        else:
-            feed = feedparser.parse(url)
+        elif len(fuentes_unicas) >= 1 and nota["tag_sugerido"] == "pending":
+            nota["tag_sugerido"] = "verified"
+            nota["razon_sistema"] = (
+                f"Cotejo automático: coincide con {', '.join(fuentes_unicas[:2])}. "
+                + nota["razon_sistema"]
+            )
 
-        resultados = []
-        for entry in (feed.entries or [])[:limite]:
-            titulo = _limpiar_texto_html(entry.get("title", "Sin título"))
-            resumen = _limpiar_texto_html(entry.get("summary", entry.get("description", "")))
-            link = (entry.get("link") or "").strip()
-            if titulo:
-                resultados.append({
-                    "titulo": titulo[:240],
-                    "resumen": resumen[:600] or titulo,
-                    "link": link
-                })
-        return resultados
-    except Exception as e:
-        print(f"[ERROR] No se pudo leer el feed {url}: {e}")
-        return []
-
-
-def ejecutar_ciclo_monitoreo() -> List[Dict]:
-    """Ejecuta un ciclo completo de ingesta RSS real (con respaldo demo) y análisis."""
-    print("Iniciando ciclo de monitoreo ZacWire...")
-
-    # Comunicados oficiales del día (obtenidos de vocería / ayuntamientos)
-    boletines_oficiales_hoy = [
-        (
-            "El Gobierno del Estado de Zacatecas informa que se realizó la rehabilitación "
-            "integral de la red hidráulica en la zona centro con una inversión conjunta "
-            "para beneficiar a miles de familias zacatecanas."
-        )
-    ]
-
-    notas_crudas: List[Dict] = []
-
-    # 1. Recolectar desde feeds RSS configurados
-    for fuente in FUENTES_MONITOREO:
-        if fuente.get("tipo") != "rss" or not fuente.get("url"):
-            continue
-        entradas = obtener_noticias_rss(fuente["url"], limite=2)
-        for entrada in entradas:
-            notas_crudas.append({
-                "titulo": entrada["titulo"],
-                "resumen": entrada["resumen"],
-                "link": entrada.get("link", ""),
-                "fuente": fuente["nombre"],
-                "tier": fuente["tier"],
-                "bias_base": fuente["bias_base"]
-            })
-
-    # 2. Respaldo demo solo si ningún feed RSS devolvió notas
-    if not notas_crudas:
-        print("[AVISO] Sin entradas RSS en este ciclo; usando notas demo de respaldo.")
-        notas_crudas = [
-            {
-                "titulo": "Rehabilitan red hidráulica en zona centro de Zacatecas",
-                "resumen": (
-                    "El Gobierno del Estado de Zacatecas informa que se realizó la rehabilitación "
-                    "integral de la red hidráulica en la zona centro con una inversión conjunta "
-                    "para beneficiar a miles de familias zacatecanas."
-                ),
-                "fuente": "Portal Capitalino",
-                "tier": "Mediano Alcance",
-                "bias_base": {"left": 40, "center": 50, "right": 10}
-            },
-            {
-                "titulo": "Reportan afectaciones por lluvia en colonias de Fresnillo",
-                "resumen": "Vecinos y páginas locales compartieron videos de encharcamientos en la zona norte de Fresnillo tras la tormenta.",
-                "fuente": "Reporte Ciudadano Fresnillo (Facebook)",
-                "tier": "Hiperlocal",
-                "bias_base": {"left": 15, "center": 70, "right": 15}
-            },
-            {
-                "titulo": "Viralizan fotografía de supuesta nevada en Pinos",
-                "resumen": "En redes sociales circula una imagen generada que muestra la plaza principal cubierta de nieve.",
-                "fuente": "Pinos Al Día (X)",
-                "tier": "Hiperlocal",
-                "bias_base": {"left": 10, "center": 80, "right": 10},
-                "senales_visuales": ["ia"]
-            }
-        ]
-
-    cola_editor = []
-    vistas_en_ciclo: Set[str] = set()
-    for nota in notas_crudas:
-        clave = (nota.get("link") or nota["titulo"]).strip().lower()
-        if clave in vistas_en_ciclo:
-            continue
-        vistas_en_ciclo.add(clave)
-        try:
-            procesada = evaluar_alerta_editorial(nota, boletines_oficiales_hoy)
-            cola_editor.append(procesada)
-        except Exception as e:
-            print(f"[ERROR] Fallo al procesar nota '{nota.get('titulo')}': {e}")
-
-    print(f"Ciclo completado: {len(cola_editor)} notas listas para la Cola del Editor.")
     return cola_editor
 
 
@@ -327,6 +221,37 @@ def _obtener_claves_existentes_supabase(headers: Dict[str, str]) -> tuple[Set[st
     except Exception as e:
         print(f"[AVISO] No se pudo consultar historial para deduplicar: {e}")
     return urls_existentes, titulos_existentes
+
+
+def _obtener_catalogo_geografico_supabase(headers: Dict[str, str]) -> Tuple[Dict[str, int], Dict[str, int]]:
+    """Obtiene mapas normalizados de regiones y municipios desde Supabase."""
+    regiones_map: Dict[str, int] = {}
+    municipios_map: Dict[str, int] = {}
+    try:
+        r_reg = requests.get(f"{SUPABASE_URL}/rest/v1/regions?select=id,name", headers=headers, timeout=12)
+        if r_reg.status_code == 200:
+            for row in r_reg.json():
+                regiones_map[(row.get("name") or "").strip().lower()] = row["id"]
+
+        r_mun = requests.get(f"{SUPABASE_URL}/rest/v1/municipalities?select=id,name", headers=headers, timeout=12)
+        if r_mun.status_code == 200:
+            for row in r_mun.json():
+                municipios_map[(row.get("name") or "").strip().lower()] = row["id"]
+    except Exception as e:
+        print(f"[AVISO] No se pudo cargar catálogo geográfico de Supabase: {e}")
+    return regiones_map, municipios_map
+
+
+def _obtener_recientes_para_cotejo(headers: Dict[str, str]) -> List[Dict]:
+    """Trae titulares recientes para cotejo cruzado."""
+    endpoint = f"{SUPABASE_URL}/rest/v1/articles?select=title,status&order=created_at.desc&limit=120"
+    try:
+        resp = requests.get(endpoint, headers=headers, timeout=12)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception as e:
+        print(f"[AVISO] No se pudo consultar historial para cotejo: {e}")
+    return []
 
 
 def enviar_a_supabase(notas: List[Dict]) -> None:
@@ -351,6 +276,9 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
     }
 
     urls_existentes, titulos_existentes = _obtener_claves_existentes_supabase(headers)
+    regiones_map, municipios_map = _obtener_catalogo_geografico_supabase(headers)
+    recientes_cotejo = _obtener_recientes_para_cotejo(headers)
+    notas = aplicar_cotejo_cruzado(notas, recientes_cotejo)
 
     for nota in notas:
         titulo_norm = nota["titulo"].strip().lower()
@@ -360,10 +288,15 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
             print(f"[OMITIDA] Duplicada en Supabase: {nota['titulo']}")
             continue
 
+        region_id = regiones_map.get((nota.get("region") or "").strip().lower())
+        municipality_id = municipios_map.get((nota.get("municipio") or "").strip().lower())
+
         payload = {
             "title": nota["titulo"],
             "summary": f"[{nota['municipio']}] ({nota['fuente']}) {nota['razon_sistema']}",
             "original_url": nota.get("original_url"),
+            "region_id": region_id,
+            "municipality_id": municipality_id,
             "status": "in_queue",
             "tag": nota["tag_sugerido"],
             "boletin_similarity": nota["similitud_boletin"],
