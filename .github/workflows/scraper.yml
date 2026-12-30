@@ -25,3 +25,5 @@ uses: actions/checkout@v4
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
     run: python zacwire_scraper_demo.py
+
+
