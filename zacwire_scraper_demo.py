@@ -15,6 +15,7 @@ import re
 from datetime import datetime
 from difflib import SequenceMatcher
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
 
 # Intentar importar librerías externas (opcional para que el demo corra siempre)
 try:
@@ -37,11 +38,29 @@ except ImportError:
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_KEY", "")
 
-# URL de respaldo del proyecto Supabase de ZacWire solo si el secret llega vacío o enmascarado
+# URL de respaldo del proyecto Supabase de ZacWire solo si el secret llega vacío, enmascarado o con saltos de línea
 DEFAULT_SUPABASE_URL = "https://ntozwirkbllttoxhfjld.supabase.co"
-if not SUPABASE_URL or "***" in SUPABASE_URL or not SUPABASE_URL.startswith("https://"):
-    print(f"[AVISO] SUPABASE_URL en entorno no es válida ('{SUPABASE_URL[:12]}'). Usando URL por defecto del proyecto.")
-    SUPABASE_URL = DEFAULT_SUPABASE_URL
+
+def _sanear_supabase_url(raw_url: str) -> str:
+    """Limpia saltos de línea, corchetes o URLs duplicadas en SUPABASE_URL."""
+    if not raw_url:
+        return DEFAULT_SUPABASE_URL
+    # Tomar solo la primera línea no vacía y recortar espacios/corchetes
+    primera_linea = next((line.strip() for line in raw_url.splitlines() if line.strip()), "")
+    limpia = primera_linea.strip("[]()\"' ").rstrip("/")
+    # Si hay una segunda 'https://' o 'http://' pegada en la misma línea, cortar ahí
+    for scheme in ("https://", "http://"):
+        idx = limpia.find(scheme, len(scheme))
+        if idx != -1:
+            limpia = limpia[:idx].rstrip("/")
+    parsed = urlparse(limpia)
+    if parsed.scheme in ("https", "http") and parsed.netloc and "***" not in parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return DEFAULT_SUPABASE_URL
+
+if not SUPABASE_URL or "***" in SUPABASE_URL or "\n" in SUPABASE_URL or not SUPABASE_URL.startswith("https://"):
+    print(f"[AVISO] SUPABASE_URL en entorno no es válida ('{SUPABASE_URL[:24]}'). Saneando / usando URL del proyecto.")
+SUPABASE_URL = _sanear_supabase_url(SUPABASE_URL)
 
 # ==============================================================================
 # 1. CONFIGURACIÓN: REGIONES Y PALABRAS CLAVE DE ZACATECAS
