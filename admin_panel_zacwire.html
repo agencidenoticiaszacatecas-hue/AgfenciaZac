@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZacWire Admin | Panel de Control del Editor</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Newsreader -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['Newsreader', 'Georgia', 'serif'],
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        biasLeft: '#2563eb',
+                        biasCenter: '#64748b',
+                        biasRight: '#dc2626',
+                        ink: '#121212',
+                        surface: '#f8fafc',
+                        borderInk: '#e2e8f0'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Sidebar de Navegación -->
+    <aside class="w-full lg:w-64 bg-[#121212] text-white flex flex-col shrink-0">
+        <div class="p-5 border-b border-stone-800 flex items-center justify-between lg:block">
+            <div>
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                    <h1 class="font-serif text-2xl font-bold tracking-tight">ZacWire</h1>
+                </div>
+                <p class="text-[10px] uppercase tracking-widest text-stone-400 mt-1">Mesa de Edición &amp; Control</p>
+            </div>
+            <span class="lg:hidden text-xs bg-stone-800 px-2.5 py-1 rounded-full text-stone-300">Admin</span>
+        </div>
+
+        <nav class="flex lg:flex-col overflow-x-auto no-scrollbar p-3 gap-1.5 flex-1">
+            <button onclick="switchTab('queue')" id="nav-queue" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-white text-black whitespace-nowrap transition-all">
+                <i data-lucide="inbox" class="w-4 h-4"></i>
+                <span>Cola de Verificación</span>
+                <span id="badge-queue" class="ml-auto bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full">4</span>
+            </button>
+            <button onclick="switchTab('accreditations')" id="nav-accreditations" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all">
+                <i data-lucide="badge-check" class="w-4 h-4"></i>
+                <span>Acreditaciones</span>
+                <span id="badge-acc" class="ml-auto bg-stone-700 text-stone-200 text-[10px] font-bold px-2 py-0.5 rounded-full">3</span>
+            </button>
+            <button onclick="switchTab('alert')" id="nav-alert" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all">
+                <i data-lucide="radio" class="w-4 h-4"></i>
+                <span>Emitir Alerta Wire</span>
+            </button>
+            <button onclick="switchTab('sources')" id="nav-sources" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all">
+                <i data-lucide="layers" class="w-4 h-4"></i>
+                <span>Medios y Regiones</span>
+            </button>
+        </nav>
+
+        <div class="hidden lg:block p-4 border-t border-stone-800 text-xs text-stone-400">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-stone-700 flex items-center justify-center text-white font-semibold">ED</div>
+                <div>
+                    <p class="text-white font-medium">Editor en Turno</p>
+                    <p class="text-[11px]">Turno Matutino · Zacatecas</p>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <main class="flex-1 flex flex-col min-w-0">
+        <!-- Top Header -->
+        <header class="bg-white border-b border-borderInk px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+            <div>
+                <h2 id="page-title" class="text-xl font-bold text-slate-900">Cola de Verificación Editorial</h2>
+                <p id="page-subtitle" class="text-xs text-slate-500 mt-0.5">Revisa y aprueba las etiquetas automáticas de IA, Boletín Oficial y Bias antes de publicarlas en la app.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+                <span class="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    Monitor RSS / Redes Activo
+                </span>
+            </div>
+        </header>
+
+        <!-- Contenido Dinámico -->
+        <div class="p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+
+            <!-- KPIs Rápidos -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="kpi-bar">
+                <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pendientes Hoy</p>
+                    <p class="text-2xl font-bold text-slate-900 mt-1" id="kpi-pending">4</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-purple-600">Alertas IA</p>
+                    <p class="text-2xl font-bold text-purple-700 mt-1">1</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Boletines Detectados</p>
+                    <p class="text-2xl font-bold text-slate-900 mt-1">14</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl border border-borderInk shadow-sm">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">Aprobados (24h)</p>
+                    <p class="text-2xl font-bold text-emerald-700 mt-1" id="kpi-approved">38</p>
+                </div>
+            </div>
+
+            <!-- VISTA 1: Cola de Verificación -->
+            <section id="tab-queue" class="space-y-4">
+                <div id="queue-list" class="space-y-4">
+                    <!-- Generado dinámicamente por JS -->
+                </div>
+            </section>
+
+            <!-- VISTA 2: Solicitudes de Acreditación de Periodistas -->
+            <section id="tab-accreditations" class="hidden space-y-4">
+                <div class="bg-white rounded-2xl border border-borderInk shadow-sm overflow-hidden">
+                    <div class="p-4 border-b border-borderInk flex items-center justify-between">
+                        <h3 class="font-semibold text-sm text-slate-900">Solicitudes para Modo Wire (Periodistas)</h3>
+                        <span class="text-xs text-slate-500">Validación de medio o trayectoria</span>
+                    </div>
+                    <div id="accreditation-list" class="divide-y divide-borderInk">
+                        <!-- Generado dinámicamente por JS -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- VISTA 3: Emitir Alerta Wire en Tiempo Real -->
+            <section id="tab-alert" class="hidden">
+                <div class="bg-white rounded-2xl border border-borderInk shadow-sm p-6 max-w-2xl">
+                    <h3 class="font-serif text-xl font-bold text-slate-900 mb-1">Enviar Alerta al Wire (Push Inmediato)</h3>
+                    <p class="text-xs text-slate-500 mb-5">Esta alerta llegará de inmediato al teléfono de todos los periodistas acreditados y aparecerá en la parte superior del feed.</p>
+
+                    <form onsubmit="sendWireAlert(event)" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Municipio</label>
+                                <select id="alert-mun" class="w-full rounded-xl border border-borderInk px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                    <option value="Zacatecas">Zacatecas (Centro)</option>
+                                    <option value="Guadalupe">Guadalupe (Centro)</option>
+                                    <option value="Fresnillo">Fresnillo</option>
+                                    <option value="Mazapil">Mazapil (Semidesierto)</option>
+                                    <option value="Jerez">Jerez (Los Cañones)</option>
+                                    <option value="Sombrerete">Sombrerete (Sureste)</option>
+                                    <option value="Pinos">Pinos (Sureste)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Etiqueta de Verificación</label>
+                                <select id="alert-tag" class="w-full rounded-xl border border-borderInk px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                    <option value="En proceso de verificación">⏳ En proceso de verificación</option>
+                                    <option value="Confirmado por autoridades">✅ Confirmado por autoridades</option>
+                                    <option value="Contradicción con reportes locales">⚠️ Contradicción con reportes locales</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Titular de la Alerta</label>
+                            <input id="alert-title" type="text" required placeholder="Ej. Bloqueo parcial reportado en carretera federal 45..." class="w-full rounded-xl border border-borderInk px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Nota interna para redacción (Fuentes primarias)</label>
+                            <textarea id="alert-note" rows="3" required placeholder="Detalles verificados, enlace a video o postura oficial..." class="w-full rounded-xl border border-borderInk px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"></textarea>
+                        </div>
+
+                        <div class="pt-2">
+                            <button type="submit" class="w-full sm:w-auto bg-[#121212] hover:bg-stone-800 text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2">
+                                <i data-lucide="send" class="w-4 h-4"></i>
+                                Publicar en Wire Ahora
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </section>
+
+            <!-- VISTA 4: Resumen de Medios y Regiones -->
+            <section id="tab-sources" class="hidden">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-white p-5 rounded-2xl border border-borderInk shadow-sm">
+                        <h4 class="font-semibold text-sm text-slate-900">Gran Alcance</h4>
+                        <p class="text-3xl font-bold mt-2">12</p>
+                        <p class="text-xs text-slate-500 mt-1">Medios estatales y corresponsalías nacionales conectadas por RSS.</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-borderInk shadow-sm">
+                        <h4 class="font-semibold text-sm text-slate-900">Mediano Alcance / Regionales</h4>
+                        <p class="text-3xl font-bold mt-2">28</p>
+                        <p class="text-xs text-slate-500 mt-1">Portales y radiodifusoras con presencia en cabeceras regionales.</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-2xl border border-borderInk shadow-sm">
+                        <h4 class="font-semibold text-sm text-slate-900">Hiperlocales &amp; Redes</h4>
+                        <p class="text-3xl font-bold mt-2">64</p>
+                        <p class="text-xs text-slate-500 mt-1">Páginas de Facebook, X y canales ciudadanos de los 58 municipios.</p>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Toast de Notificación (Sin alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-[#121212] text-white text-xs px-4 py-3 rounded-xl shadow-xl opacity-0 pointer-events-none transition-all duration-300 z-50 flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-msg">Acción completada</span>
+    </div>
+
+    <script>
+        let approvedCount = 38;
+
+        // Datos simulados para la Cola de Verificación
+        const queueItems = [
+            {
+                id: 1,
+                title: 'Supuesta nevada intensa cubre la plaza principal de Pinos',
+                source: 'Noticias Express Pinos (Facebook)',
+                region: 'Sureste · Pinos',
+                detectedTag: 'ai',
+                detectedLabel: 'Posible contenido generado con IA (89%)',
+                reason: 'El detector visual identificó artefactos en sombras, rostros distorsionados y ausencia de metadatos de cámara.',
+                bias: { left: 10, center: 80, right: 10 },
+                time: 'Hace 8 min'
+            },
+            {
+                id: 2,
+                title: 'Gobierno estatal inaugura rehabilitación de tramo carretero en Fresnillo',
+                source: 'Portal Regional del Mineral',
+                region: 'Región Fresnillo · Fresnillo',
+                detectedTag: 'boletin',
+                detectedLabel: 'Boletín Oficial (96% similitud)',
+                reason: 'El texto coincide de forma íntegra con el comunicado CS-418 enviado por la vocería hace 25 minutos.',
+                bias: { left: 45, center: 45, right: 10 },
+                time: 'Hace 19 min'
+            },
+            {
+                id: 3,
+                title: 'Vecinos reportan falta de agua en 5 colonias de Guadalupe pese a comunicado de normalización',
+                source: 'Reporte Ciudadano Gpe (X) vs. Comunicado',
+                region: 'Centro · Guadalupe',
+                detectedTag: 'contradiction',
+                detectedLabel: 'Contradicción con fuente oficial',
+                reason: 'El organismo operador reportó servicio restablecido a las 08:00, pero hay 6 videos recientes sin suministro.',
+                bias: { left: 25, center: 40, right: 35 },
+                time: 'Hace 31 min'
+            },
+            {
+                id: 4,
+                title: 'Acuerdan ampliación de horario en centro de salud de Mazapil',
+                source: 'La Voz del Semidesierto',
+                region: 'Semidesierto · Mazapil',
+                detectedTag: 'verified',
+                detectedLabel: 'Confirmado por 2 fuentes',
+                reason: 'Contraste exitoso con la jurisdicción sanitaria y el ayuntamiento local.',
+                bias: { left: 20, center: 60, right: 20 },
+                time: 'Hace 45 min'
+            }
+        ];
+
+        // Datos simulados para Acreditaciones de Periodistas
+        const accreditations = [
+            { id: 101, name: 'Mariana López', media: 'Reportera Independiente · Fresnillo', email: 'm.lopez@ejemplo.mx', status: 'pending' },
+            { id: 102, name: 'Carlos Mendoza', media: 'Corresponsal · Zacatecas Centro', email: 'cmendoza@ejemplo.mx', status: 'pending' },
+            { id: 103, name: 'Sofía Ramírez', media: 'Radio Regional Los Cañones', email: 's.ramirez@ejemplo.mx', status: 'pending' }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderQueue();
+            renderAccreditations();
+            lucide.createIcons();
+        });
+
+        // Cambiar pestañas
+        function switchTab(tab) {
+            ['queue', 'accreditations', 'alert', 'sources'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`nav-${t}`);
+                btn.className = 'nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-300 hover:bg-stone-800 hover:text-white whitespace-nowrap transition-all';
+            });
+
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            document.getElementById(`nav-${tab}`).className = 'nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium bg-white text-black whitespace-nowrap transition-all';
+
+            const titles = {
+                queue: ['Cola de Verificación Editorial', 'Revisa y aprueba las etiquetas automáticas de IA, Boletín Oficial y Bias antes de publicarlas en la app.'],
+                accreditations: ['Acreditación de Periodistas', 'Valida la identidad y trayectoria de los colegas que solicitan acceso al Modo Wire.'],
+                alert: ['Emitir Alerta de Último Minuto', 'Envía reportes urgentes en tiempo real al Wire de todos los periodistas acreditados.'],
+                sources: ['Ecosistema de Medios y Regiones', 'Resumen de portales, radiodifusoras y páginas hiperlocales monitoreadas en los 58 municipios.']
+            };
+            document.getElementById('page-title').textContent = titles[tab][0];
+            document.getElementById('page-subtitle').textContent = titles[tab][1];
+            lucide.createIcons();
+        }
+
+        function getTagStyle(tag) {
+            if (tag === 'ai') return 'bg-purple-50 text-purple-700 border-purple-200';
+            if (tag === 'boletin') return 'bg-slate-100 text-slate-700 border-slate-300';
+            if (tag === 'contradiction') return 'bg-amber-50 text-amber-800 border-amber-200';
+            return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        }
+
+        function renderQueue() {
+            const container = document.getElementById('queue-list');
+            document.getElementById('badge-queue').textContent = queueItems.length;
+            document.getElementById('kpi-pending').textContent = queueItems.length;
+
+            if (queueItems.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+                        <i data-lucide="check-circle" class="w-10 h-10 text-emerald-500 mx-auto mb-2"></i>
+                        <h3 class="font-semibold text-slate-900">Todo verificado</h3>
+                        <p class="text-xs text-slate-500 mt-1">No hay elementos pendientes en la cola editorial por ahora.</p>
+                    </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = queueItems.map(item => `
+                <article id="card-${item.id}" class="bg-white rounded-2xl border border-borderInk p-5 shadow-sm transition-all">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-2 text-xs text-slate-500">
+                            <span class="font-bold text-slate-900 uppercase tracking-wider">${item.region}</span>
+                            <span>·</span>
+                            <span>${item.source}</span>
+                            <span>·</span>
+                            <span>${item.time}</span>
+                        </div>
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getTagStyle(item.detectedTag)}">
+                            ${item.detectedLabel}
+                        </span>
+                    </div>
+
+                    <h3 class="font-serif text-xl font-semibold text-slate-900 leading-snug">${item.title}</h3>
+                    <p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        <strong>Análisis del sistema:</strong> ${item.reason}
+                    </p>
+
+                    <div class="mt-4 pt-4 border-t border-borderInk flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex-1 max-w-xs">
+                            <div class="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
+                                <span class="text-biasLeft">Izq ${item.bias.left}%</span>
+                                <span class="text-biasCenter">Centro ${item.bias.center}%</span>
+                                <span class="text-biasRight">Der ${item.bias.right}%</span>
+                            </div>
+                            <div class="w-full h-2 rounded-full overflow-hidden flex bg-slate-100">
+                                <div class="bg-biasLeft h-full" style="width: ${item.bias.left}%"></div>
+                                <div class="bg-biasCenter h-full" style="width: ${item.bias.center}%"></div>
+                                <div class="bg-biasRight h-full" style="width: ${item.bias.right}%"></div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button onclick="resolveQueue(${item.id}, 'reject')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors">
+                                Descartar
+                            </button>
+                            <button onclick="resolveQueue(${item.id}, 'approve')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
+                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                Aprobar y Publicar
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function resolveQueue(id, action) {
+            const idx = queueItems.findIndex(i => i.id === id);
+            if (idx === -1) return;
+            queueItems.splice(idx, 1);
+            if (action === 'approve') {
+                approvedCount++;
+                document.getElementById('kpi-approved').textContent = approvedCount;
+                showToast('Nota verificada y publicada en ZacWire.');
+            } else {
+                showToast('Elemento descartado de la cola.');
+            }
+            renderQueue();
+        }
+
+        function renderAccreditations() {
+            const container = document.getElementById('accreditation-list');
+            document.getElementById('badge-acc').textContent = accreditations.length;
+
+            if (accreditations.length === 0) {
+                container.innerHTML = `<div class="p-8 text-center text-xs text-slate-500">No hay solicitudes pendientes.</div>`;
+                return;
+            }
+
+            container.innerHTML = accreditations.map(acc => `
+                <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <p class="font-semibold text-sm text-slate-900">${acc.name}</p>
+                        <p class="text-xs text-slate-500">${acc.media} · ${acc.email}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="resolveAccreditation(${acc.id}, false)" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 border border-slate-200">Rechazar</button>
+                        <button onclick="resolveAccreditation(${acc.id}, true)" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">Aprobar Acceso Wire</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function resolveAccreditation(id, approved) {
+            const idx = accreditations.findIndex(a => a.id === id);
+            if (idx === -1) return;
+            const name = accreditations[idx].name;
+            accreditations.splice(idx, 1);
+            renderAccreditations();
+            showToast(approved ? `Acceso Wire otorgado a ${name}.` : `Solicitud de ${name} rechazada.`);
+        }
+
+        function sendWireAlert(e) {
+            e.preventDefault();
+            const mun = document.getElementById('alert-mun').value;
+            const title = document.getElementById('alert-title').value;
+            showToast(`Alerta urgente enviada a periodistas: [${mun}] ${title}`);
+            e.target.reset();
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+                toast.classList.remove('opacity-100');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>

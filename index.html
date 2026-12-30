@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZacWire | Observatorio y Wire de Noticias Zacatecas</title>
+    <!-- Configuración PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#121212">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ZacWire">
+    <link rel="apple-touch-icon" href="https://placehold.co/192x192/121212/ffffff?text=ZW">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Newsreader (Editorial Serif) & Inter (Clean Sans) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['Newsreader', 'Georgia', 'serif'],
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        biasLeft: '#2563eb',    // Azul Izquierda
+                        biasCenter: '#64748b',  // Gris Pizarra Centro
+                        biasRight: '#dc2626',   // Rojo Derecha
+                        ink: '#121212',
+                        paper: '#ffffff',
+                        subtle: '#f7f7f5',
+                        borderInk: '#e2e2df'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #ffffff;
+            color: #121212;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        /* Scrollbar minimalista para el carrusel de videos y ticker */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        .live-dot {
+            animation: pulse-dot 1.8s ease-in-out infinite;
+        }
+        .editorial-rule {
+            border-bottom: 1px solid #e2e2df;
+        }
+        .editorial-double-rule {
+            border-top: 2px solid #121212;
+            border-bottom: 1px solid #121212;
+            height: 5px;
+        }
+    </style>
+</head>
+<body class="bg-paper text-ink selection:bg-stone-200">
+
+    <!-- Barra Superior de Estado y Switch de Perfil (Público vs. Periodista Acreditado) -->
+    <div class="bg-[#121212] text-white text-xs py-2 px-4 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <span class="flex items-center gap-1.5 font-semibold tracking-wider uppercase text-[10px]">
+                    <span class="w-2 h-2 rounded-full bg-red-500 live-dot"></span>
+                    EN VIVO · 58 MUNICIPIOS
+                </span>
+                <span class="hidden sm:inline text-stone-400">|</span>
+                <span class="hidden sm:inline text-stone-300 font-light" id="live-clock">Actualizado hace un instante</span>
+            </div>
+
+            <!-- Selector de Modo (Simulador de Acceso) -->
+            <div class="flex items-center gap-2">
+                <button id="btn-install-pwa" onclick="installPWA()" class="hidden px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500 hover:bg-emerald-400 text-black transition-all flex items-center gap-1">
+                    <i data-lucide="download" class="w-3 h-3"></i>
+                    Instalar App
+                </button>
+                <span class="text-stone-400 hidden md:inline text-[11px]">Vista actual:</span>
+                <div class="inline-flex rounded-full bg-stone-800 p-0.5 border border-stone-700" role="group">
+                    <button id="btn-mode-reader" onclick="setMode('reader')" class="px-3 py-1 rounded-full text-[11px] font-medium transition-all bg-white text-black shadow-sm">
+                        Público General
+                    </button>
+                    <button id="btn-mode-wire" onclick="setMode('wire')" class="px-3 py-1 rounded-full text-[11px] font-medium transition-all text-stone-300 hover:text-white flex items-center gap-1">
+                        <i data-lucide="badge-check" class="w-3 h-3"></i>
+                        Modo Wire (Periodista)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cabecera Editorial (Estilo NYT / El País) -->
+    <header class="max-w-7xl mx-auto px-4 pt-6 pb-4">
+        <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+                <button onclick="openModal('modal-regions')" class="p-2 -ml-2 hover:bg-subtle rounded-full transition-colors flex items-center gap-1.5 text-sm font-medium">
+                    <i data-lucide="map-pin" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Regiones (58)</span>
+                </button>
+            </div>
+            
+            <div class="text-center cursor-pointer" onclick="filterByRegion('all')">
+                <h1 class="font-serif text-4xl sm:text-5xl font-bold tracking-tight text-ink">ZacWire</h1>
+                <p class="text-[11px] uppercase tracking-[0.2em] text-stone-500 mt-1 font-medium">Observatorio &amp; Wire de Noticias · Zacatecas</p>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="openModal('modal-literacy')" class="p-2 hover:bg-subtle rounded-full transition-colors flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider border border-borderInk px-3">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Media Literacy</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="editorial-double-rule mb-3"></div>
+
+        <!-- Navegación por Regiones Estratégicas -->
+        <nav class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 text-xs font-medium" id="region-nav">
+            <button data-region="all" onclick="filterByRegion('all')" class="region-tab px-3 py-1.5 rounded-full bg-ink text-white whitespace-nowrap transition-colors">
+                Todo el Estado (58)
+            </button>
+            <button data-region="Centro" onclick="filterByRegion('Centro')" class="region-tab px-3 py-1.5 rounded-full hover:bg-subtle text-stone-700 whitespace-nowrap transition-colors">
+                Centro / Conurbada
+            </button>
+            <button data-region="Fresnillo" onclick="filterByRegion('Fresnillo')" class="region-tab px-3 py-1.5 rounded-full hover:bg-subtle text-stone-700 whitespace-nowrap transition-colors">
+                Región Fresnillo
+            </button>
+            <button data-region="Semidesierto" onclick="filterByRegion('Semidesierto')" class="region-tab px-3 py-1.5 rounded-full hover:bg-subtle text-stone-700 whitespace-nowrap transition-colors">
+                El Semidesierto
+            </button>
+            <button data-region="Cañones" onclick="filterByRegion('Cañones')" class="region-tab px-3 py-1.5 rounded-full hover:bg-subtle text-stone-700 whitespace-nowrap transition-colors">
+                Los Cañones
+            </button>
+            <button data-region="Sureste" onclick="filterByRegion('Sureste')" class="region-tab px-3 py-1.5 rounded-full hover:bg-subtle text-stone-700 whitespace-nowrap transition-colors">
+                Sureste / Frijolera
+            </button>
+        </nav>
+
+        <!-- Barra de filtros rápidos por Etiqueta (Fact-Check / Bias / IA / Boletín) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-borderInk text-xs">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span class="text-stone-400 mr-1 uppercase text-[10px] font-semibold tracking-wider">Filtrar:</span>
+                <button onclick="filterByTag('all')" data-tag="all" class="tag-pill px-2.5 py-1 rounded-md bg-stone-100 text-ink font-medium border border-stone-300">Todas</button>
+                <button onclick="filterByTag('verified')" data-tag="verified" class="tag-pill px-2.5 py-1 rounded-md hover:bg-stone-100 text-emerald-700 font-medium border border-transparent flex items-center gap-1">
+                    <i data-lucide="check-circle-2" class="w-3 h-3"></i> Confirmado
+                </button>
+                <button onclick="filterByTag('contradiction')" data-tag="contradiction" class="tag-pill px-2.5 py-1 rounded-md hover:bg-stone-100 text-amber-700 font-medium border border-transparent flex items-center gap-1">
+                    <i data-lucide="alert-triangle" class="w-3 h-3"></i> Contradicción
+                </button>
+                <button onclick="filterByTag('boletin')" data-tag="boletin" class="tag-pill px-2.5 py-1 rounded-md hover:bg-stone-100 text-stone-700 font-medium border border-transparent flex items-center gap-1">
+                    <i data-lucide="clipboard-list" class="w-3 h-3"></i> Boletín Oficial
+                </button>
+                <button onclick="filterByTag('ai')" data-tag="ai" class="tag-pill px-2.5 py-1 rounded-md hover:bg-stone-100 text-purple-700 font-medium border border-transparent flex items-center gap-1">
+                    <i data-lucide="bot" class="w-3 h-3"></i> Generado con IA
+                </button>
+            </div>
+            <div class="text-[11px] text-stone-500 hidden md:block">
+                Mostrando <span id="story-count" class="font-semibold text-ink">6</span> reportes activos
+            </div>
+        </div>
+    </header>
+
+    <!-- Banner Exclusivo del MODO WIRE (Solo visible para Periodistas Acreditados) -->
+    <section id="wire-banner" class="hidden max-w-7xl mx-auto px-4 mb-6">
+        <div class="bg-[#f4f4f1] border border-stone-300 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+                <div class="bg-ink text-white p-2 rounded-lg mt-0.5">
+                    <i data-lucide="radio" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="font-semibold text-sm text-ink">Terminal de Redacción (Wire en Tiempo Real)</h2>
+                        <span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded uppercase">Acreditado</span>
+                    </div>
+                    <p class="text-xs text-stone-600 mt-0.5">Acceso habilitado a fuentes primarias, reportes ciudadanos sin filtrar en redes sociales y comparador de boletines gubernamentales.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 w-full md:w-auto">
+                <button onclick="simulateNewWireAlert()" class="flex-1 md:flex-none bg-ink hover:bg-stone-800 text-white text-xs font-medium px-4 py-2 rounded-lg transition-colors flex items-center justify-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Simular alerta de último minuto
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Sección Video-First (Carrusel de Reportes Rápidos y Cobertura Ciudadana) -->
+    <section class="max-w-7xl mx-auto px-4 mb-8">
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="font-serif text-xl font-semibold flex items-center gap-2">
+                <i data-lucide="play-circle" class="w-5 h-5 text-red-600"></i>
+                En Video: Reportes del Día
+            </h2>
+            <span class="text-xs text-stone-500">Desliza para ver reportes verificados y ciudadanos</span>
+        </div>
+        <div class="flex gap-3 overflow-x-auto no-scrollbar pb-2" id="video-carousel">
+            <!-- Generado dinámicamente por JS -->
+        </div>
+    </section>
+
+    <!-- Contenido Principal: Grid Editorial (Izquierda: Feed / Derecha: Opinión & Medidor) -->
+    <main class="max-w-7xl mx-auto px-4 pb-16">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- Columna Principal: Feed de Noticias (8 cols) -->
+            <div class="lg:col-span-8 space-y-6" id="news-feed">
+                <!-- Generado dinámicamente por JS -->
+            </div>
+
+            <!-- Columna Lateral: Medidor del Día, Puntos Ciegos y Columnas de Opinión (4 cols) -->
+            <aside class="lg:col-span-4 space-y-6">
+                
+                <!-- Widget: Balance de Sesgo del Día -->
+                <div class="bg-subtle border border-borderInk rounded-xl p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-serif font-semibold text-lg">Sesgo en el Estado Hoy</h3>
+                        <button onclick="openModal('modal-literacy')" class="text-[11px] text-stone-500 underline hover:text-ink">¿Cómo medimos?</button>
+                    </div>
+                    <p class="text-xs text-stone-600 mb-4">Distribución estimada de la cobertura en medios estatales, regionales e hiperlocales en las últimas 24 horas.</p>
+                    
+                    <!-- Barra de Bias -->
+                    <div class="w-full h-3.5 rounded-full overflow-hidden flex shadow-inner mb-2">
+                        <div class="bg-biasLeft h-full" style="width: 28%" title="Izquierda: 28%"></div>
+                        <div class="bg-biasCenter h-full" style="width: 41%" title="Centro: 41%"></div>
+                        <div class="bg-biasRight h-full" style="width: 31%" title="Derecha: 31%"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] font-semibold">
+                        <span class="text-biasLeft">Izquierda 28%</span>
+                        <span class="text-biasCenter">Centro 41%</span>
+                        <span class="text-biasRight">Derecha 31%</span>
+                    </div>
+
+                    <div class="mt-4 pt-4 border-t border-borderInk flex items-center justify-between text-xs">
+                        <span class="text-stone-600 flex items-center gap-1.5">
+                            <i data-lucide="clipboard-list" class="w-3.5 h-3.5 text-stone-500"></i>
+                            Boletines detectados hoy:
+                        </span>
+                        <span class="font-bold text-ink">14 notas</span>
+                    </div>
+                    <div class="mt-2 flex items-center justify-between text-xs">
+                        <span class="text-stone-600 flex items-center gap-1.5">
+                            <i data-lucide="bot" class="w-3.5 h-3.5 text-purple-600"></i>
+                            Alertas de IA verificadas:
+                        </span>
+                        <span class="font-bold text-purple-700">3 contenidos</span>
+                    </div>
+                </div>
+
+                <!-- Widget: Columnas de Opinión -->
+                <div class="border-t-2 border-ink pt-4">
+                    <h3 class="font-serif font-bold text-xl mb-4">Columnas &amp; Opinión</h3>
+                    <div class="space-y-4">
+                        <article class="pb-4 border-b border-borderInk cursor-pointer group" onclick="showToast('Abriendo columna de opinión en el lector editorial...')">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[11px] uppercase tracking-wider font-semibold text-stone-500">Política Local</span>
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-biasLeft">IZQUIERDA</span>
+                            </div>
+                            <h4 class="font-serif text-lg leading-snug group-hover:underline">El reto del agua en la zona conurbada: más allá de las campañas</h4>
+                            <p class="text-xs text-stone-500 mt-1.5">Por <strong>Elena Martínez</strong> · Medio de Gran Alcance</p>
+                        </article>
+
+                        <article class="pb-4 border-b border-borderInk cursor-pointer group" onclick="showToast('Abriendo columna de opinión en el lector editorial...')">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[11px] uppercase tracking-wider font-semibold text-stone-500">Economía &amp; Minería</span>
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-stone-100 text-biasCenter">CENTRO</span>
+                            </div>
+                            <h4 class="font-serif text-lg leading-snug group-hover:underline">Impacto de la proveeduría local en el corredor Mazapil-Concepción</h4>
+                            <p class="text-xs text-stone-500 mt-1.5">Por <strong>Roberto Castañeda</strong> · Especializado</p>
+                        </article>
+
+                        <article class="cursor-pointer group" onclick="showToast('Abriendo columna de opinión en el lector editorial...')">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[11px] uppercase tracking-wider font-semibold text-stone-500">Campo Zacatecano</span>
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-biasRight">DERECHA</span>
+                            </div>
+                            <h4 class="font-serif text-lg leading-snug group-hover:underline">Precios de garantía del frijol: la deuda histórica con el sureste</h4>
+                            <p class="text-xs text-stone-500 mt-1.5">Por <strong>Javier Solís</strong> · Regional Sombrerete</p>
+                        </article>
+                    </div>
+                </div>
+
+                <!-- Widget: Puntos Ciegos (Municipios con baja cobertura) -->
+                <div class="bg-[#121212] text-white rounded-xl p-5">
+                    <div class="flex items-center gap-2 mb-2">
+                        <i data-lucide="eye-off" class="w-4 h-4 text-amber-400"></i>
+                        <h3 class="font-serif font-semibold text-lg">Puntos Ciegos Hoy</h3>
+                    </div>
+                    <p class="text-xs text-stone-400 mb-4">Municipios con menos de 1 reporte verificado en las últimas 48 horas. Se agrupan en su región para monitoreo.</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        <span class="px-2.5 py-1 rounded bg-stone-800 text-[11px] text-stone-200 border border-stone-700">El Salvador</span>
+                        <span class="px-2.5 py-1 rounded bg-stone-800 text-[11px] text-stone-200 border border-stone-700">Melchor Ocampo</span>
+                        <span class="px-2.5 py-1 rounded bg-stone-800 text-[11px] text-stone-200 border border-stone-700">Apozol</span>
+                        <span class="px-2.5 py-1 rounded bg-stone-800 text-[11px] text-stone-200 border border-stone-700">Atolinga</span>
+                        <span class="px-2.5 py-1 rounded bg-stone-800 text-[11px] text-stone-200 border border-stone-700">Jiménez del Teul</span>
+                    </div>
+                </div>
+
+            </aside>
+        </div>
+    </main>
+
+    <!-- MODAL: Detalle de Noticia / Fact-Check / Comparador de Fuentes -->
+    <div id="modal-article" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-borderInk">
+            <div class="sticky top-0 bg-white/95 backdrop-blur px-6 py-4 border-b border-borderInk flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-stone-500">Expediente de Verificación</span>
+                <button onclick="closeModal('modal-article')" class="p-1.5 hover:bg-subtle rounded-full">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="modal-article-content" class="p-6">
+                <!-- Rellenado dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Media Literacy (Alfabetización Mediática) -->
+    <div id="modal-literacy" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-borderInk">
+            <div class="sticky top-0 bg-white px-6 py-4 border-b border-borderInk flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="book-open" class="w-5 h-5"></i>
+                    <h3 class="font-serif font-bold text-xl">Media Literacy &amp; Metodología</h3>
+                </div>
+                <button onclick="closeModal('modal-literacy')" class="p-1.5 hover:bg-subtle rounded-full">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-5 text-sm leading-relaxed text-stone-700">
+                <p>En <strong>ZacWire</strong>, creemos que la transparencia es tan importante como la velocidad. Este apartado se actualiza constantemente para explicar cómo clasificamos el ecosistema informativo de los 58 municipios de Zacatecas.</p>
+                
+                <div class="bg-subtle p-4 rounded-xl border border-borderInk">
+                    <h4 class="font-semibold text-ink mb-2">1. Nuestro Medidor de Sesgo (Bias)</h4>
+                    <div class="w-full h-3 rounded-full overflow-hidden flex mb-2">
+                        <div class="bg-biasLeft h-full w-1/3"></div>
+                        <div class="bg-biasCenter h-full w-1/3"></div>
+                        <div class="bg-biasRight h-full w-1/3"></div>
+                    </div>
+                    <ul class="text-xs space-y-1.5 mt-2">
+                        <li><strong class="text-biasLeft">Izquierda:</strong> Cobertura que enfatiza programas sociales, intervención estatal y postura progresista.</li>
+                        <li><strong class="text-biasCenter">Centro:</strong> Lenguaje descriptivo, balance de fuentes y menor carga editorial.</li>
+                        <li><strong class="text-biasRight">Derecha:</strong> Enfoque en iniciativa privada, seguridad punitiva, austeridad fiscal y postura conservadora.</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4 class="font-semibold text-ink mb-2">2. Diccionario de Etiquetas de Verificación</h4>
+                    <ul class="space-y-2.5 text-xs">
+                        <li class="flex items-start gap-2">
+                            <span class="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded font-semibold shrink-0">Confirmado</span>
+                            <span>Información contrastada con reportes oficiales o al menos dos fuentes primarias independientes en el municipio.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="bg-amber-50 text-amber-700 px-2 py-0.5 rounded font-semibold shrink-0">Contradicción</span>
+                            <span>El boletín de la autoridad contradice videos, testimonios o reportes ciudadanos verificados en el lugar de los hechos.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="bg-stone-100 text-stone-700 px-2 py-0.5 rounded font-semibold shrink-0">Boletín Oficial</span>
+                            <span>El medio publicó el comunicado gubernamental de manera íntegra (<em>copy-paste</em>) sin añadir reporteo propio.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-semibold shrink-0">Generado con IA</span>
+                            <span>La nota, imagen o publicación en redes sociales presenta indicios técnicos de creación por Inteligencia Artificial. Corroborado previamente por un editor humano.</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Regiones y 58 Municipios -->
+    <div id="modal-regions" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[85vh] overflow-y-auto shadow-2xl border border-borderInk">
+            <div class="sticky top-0 bg-white px-6 py-4 border-b border-borderInk flex items-center justify-between">
+                <h3 class="font-serif font-bold text-xl">Cobertura Regional (58 Municipios)</h3>
+                <button onclick="closeModal('modal-regions')" class="p-1.5 hover:bg-subtle rounded-full">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 text-sm">
+                <p class="text-xs text-stone-500">Para evitar pantallas vacías en municipios pequeños con baja producción diaria de noticias, agrupamos el estado en 5 regiones estratégicas:</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="p-3 rounded-xl border border-borderInk hover:border-ink cursor-pointer" onclick="filterByRegion('Centro'); closeModal('modal-regions')">
+                        <h4 class="font-semibold">Centro / Conurbada</h4>
+                        <p class="text-xs text-stone-500 mt-1">Zacatecas, Guadalupe, Morelos, Vetagrande, Trancoso, Pánuco.</p>
+                    </div>
+                    <div class="p-3 rounded-xl border border-borderInk hover:border-ink cursor-pointer" onclick="filterByRegion('Fresnillo'); closeModal('modal-regions')">
+                        <h4 class="font-semibold">Región Fresnillo</h4>
+                        <p class="text-xs text-stone-500 mt-1">Fresnillo, Calera, Valparaíso, Sain Alto, General Enrique Estrada.</p>
+                    </div>
+                    <div class="p-3 rounded-xl border border-borderInk hover:border-ink cursor-pointer" onclick="filterByRegion('Semidesierto'); closeModal('modal-regions')">
+                        <h4 class="font-semibold">El Semidesierto</h4>
+                        <p class="text-xs text-stone-500 mt-1">Mazapil, Concepción del Oro, Melchor Ocampo, El Salvador.</p>
+                    </div>
+                    <div class="p-3 rounded-xl border border-borderInk hover:border-ink cursor-pointer" onclick="filterByRegion('Cañones'); closeModal('modal-regions')">
+                        <h4 class="font-semibold">Los Cañones</h4>
+                        <p class="text-xs text-stone-500 mt-1">Jerez, Tlaltenango, Jalpa, Nochistlán, Juchipila, Villanueva.</p>
+                    </div>
+                    <div class="p-3 rounded-xl border border-borderInk hover:border-ink cursor-pointer sm:col-span-2" onclick="filterByRegion('Sureste'); closeModal('modal-regions')">
+                        <h4 class="font-semibold">Sureste / Frijolera</h4>
+                        <p class="text-xs text-stone-500 mt-1">Río Grande, Sombrerete, Miguel Auza, Juan Aldama, Loreto, Pinos.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notificación Toast (Sin alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-ink text-white text-xs px-4 py-3 rounded-xl shadow-xl opacity-0 pointer-events-none transition-all duration-300 z-50 flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-amber-400"></i>
+        <span id="toast-msg">Notificación</span>
+    </div>
+
+    <script>
+        // Estado de la aplicación
+        let currentMode = 'reader'; // 'reader' | 'wire'
+        let currentRegion = 'all';
+        let currentTag = 'all';
+
+        // Datos de Video-First (Carrusel)
+        const videoStories = [
+            { id: 101, title: 'Reporte ciudadano: Lluvias fuertes en Fresnillo', municipality: 'Fresnillo', duration: '01:24', type: 'Hiperlocal · Facebook', color: 'from-slate-800 to-slate-900', tag: 'verified' },
+            { id: 102, title: 'Rueda de prensa: Operativo carretera a Mazapil', municipality: 'Mazapil', duration: '03:10', type: 'Gran Alcance · Vivo', color: 'from-stone-800 to-neutral-900', tag: 'contradiction' },
+            { id: 103, title: 'Así luce la presa tras captación en Jerez', municipality: 'Jerez', duration: '00:58', type: 'Ciudadano · TikTok', color: 'from-emerald-900 to-stone-900', tag: 'verified' },
+            { id: 104, title: 'Video viral de supuesta nevada en Pinos', municipality: 'Pinos', duration: '00:42', type: 'Alerta IA · X', color: 'from-purple-900 to-slate-900', tag: 'ai' },
+            { id: 105, title: 'Cierre vial en Bulevar Metropolitano', municipality: 'Zacatecas', duration: '01:05', type: 'Regional · YouTube', color: 'from-blue-950 to-slate-900', tag: 'boletin' }
+        ];
+
+        // Base de datos simulada de Noticias
+        const newsData = [
+            {
+                id: 1,
+                title: 'Autoridades reportan saldo blanco en tramo carretero a Fresnillo; transportistas difieren con videos',
+                summary: 'Mientras el comunicado oficial asegura que no hubo bloqueos esta madrugada, páginas locales y grupos de transportistas en Facebook difundieron grabaciones de cierres intermitentes.',
+                region: 'Fresnillo',
+                municipality: 'Fresnillo',
+                time: 'Hace 14 min',
+                sourceCount: 12,
+                sourceTier: 'Gran Alcance + Hiperlocales',
+                bias: { left: 20, center: 35, right: 45 },
+                statusTag: 'contradiction', // verified | contradiction | boletin | ai
+                statusLabel: 'Versión oficial contradice reportes locales',
+                image: 'https://placehold.co/800x420/262626/e5e5e5?text=Cobertura+Carretera+Fresnillo',
+                wireNote: 'Archivo crudo disponible: 3 videos verificados por geolocalización en caseta Morfín Chávez.',
+                editorVerified: true
+            },
+            {
+                id: 2,
+                title: 'Ayuntamiento anuncia rehabilitación de red hidráulica en zona centro con inversión estatal',
+                summary: 'Cinco portales digitales de la capital publicaron el mismo texto de manera íntegra sin citar entrevistas con vecinos ni detallar fechas de cierre de calles.',
+                region: 'Centro',
+                municipality: 'Zacatecas',
+                time: 'Hace 42 min',
+                sourceCount: 5,
+                sourceTier: 'Mediano Alcance',
+                bias: { left: 40, center: 50, right: 10 },
+                statusTag: 'boletin',
+                statusLabel: 'Boletín Oficial (Copy-Paste)',
+                image: 'https://placehold.co/800x420/3f3f46/f4f4f5?text=Zacatecas+Centro+%C2%B7+Bolet%C3%ADn',
+                wireNote: 'Coincidencia de texto del 96% con el comunicado CS-402 emitido por la vocería municipal.',
+                editorVerified: true
+            },
+            {
+                id: 3,
+                title: 'Detectan imágenes manipuladas con IA sobre supuesta tormenta invernal en el sureste del estado',
+                summary: 'Una página de Facebook con más de 40 mil seguidores difundió fotografías de nieve en la cabecera municipal. El análisis forense y reportes en sitio confirman que son generadas por IA.',
+                region: 'Sureste',
+                municipality: 'Pinos',
+                time: 'Hace 1 hora',
+                sourceCount: 3,
+                sourceTier: 'Redes Sociales · Reporte Ciudadano',
+                bias: { left: 10, center: 80, right: 10 },
+                statusTag: 'ai',
+                statusLabel: 'Contenido generado con IA',
+                image: 'https://placehold.co/800x420/4c1d95/f3e8ff?text=Alerta+Visual+%C2%B7+Imagen+IA',
+                wireNote: 'Validado por editor en turno. Metadatos y artefactos visuales confirman uso de modelo generativo.',
+                editorVerified: true
+            },
+            {
+                id: 4,
+                title: 'Productores de frijol logran acuerdo preliminar para ampliar centros de acopio en la región',
+                summary: 'Tras mesas de diálogo en Sombrerete y Río Grande, se confirmó la apertura de dos puntos adicionales de recepción antes del cierre de la temporada.',
+                region: 'Sureste',
+                municipality: 'Sombrerete',
+                time: 'Hace 2 horas',
+                sourceCount: 8,
+                sourceTier: 'Regionales + Especializados',
+                bias: { left: 30, center: 45, right: 25 },
+                statusTag: 'verified',
+                statusLabel: 'Confirmado por autoridades y testigos',
+                image: 'https://placehold.co/800x420/14532d/dcfce7?text=Acopio+de+Frijol+%C2%B7+Sombrerete',
+                wireNote: 'Acta de acuerdos firmada disponible en descarga para periodistas acreditados.',
+                editorVerified: true
+            },
+            {
+                id: 5,
+                title: 'Sector minero en Mazapil reporta avance en convenio de proveeduría con comunidades vecinas',
+                summary: 'El reporte trimestral detalla la contratación de empresas locales del semidesierto para servicios de transporte y mantenimiento industrial.',
+                region: 'Semidesierto',
+                municipality: 'Mazapil',
+                time: 'Hace 3 horas',
+                sourceCount: 4,
+                sourceTier: 'Especializado + Hiperlocal',
+                bias: { left: 15, center: 40, right: 45 },
+                statusTag: 'verified',
+                statusLabel: 'Confirmado',
+                image: 'https://placehold.co/800x420/78350f/fef3c7?text=Corredor+Minero+%C2%B7+Mazapil',
+                wireNote: 'Incluye postura de la cámara minera y de dos ejidos locales.',
+                editorVerified: true
+            },
+            {
+                id: 6,
+                title: 'Feria regional en Jerez registra alta afluencia en fin de semana de apertura',
+                summary: 'Medios locales de Los Cañones destacan la reactivación económica hotelera y gastronómica en el Pueblo Mágico.',
+                region: 'Cañones',
+                municipality: 'Jerez',
+                time: 'Hace 4 horas',
+                sourceCount: 7,
+                sourceTier: 'Regionales + Redes',
+                bias: { left: 25, center: 55, right: 20 },
+                statusTag: 'verified',
+                statusLabel: 'Confirmado',
+                image: 'https://placehold.co/800x420/1e293b/e2e8f0?text=Jerez+%C2%B7+Los+Ca%C3%B1ones',
+                wireNote: 'Datos de ocupación hotelera contrastados con asociación local.',
+                editorVerified: true
+            }
+        ];
+
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', () => {
+            renderVideoCarousel();
+            renderFeed();
+            lucide.createIcons();
+            updateClock();
+            setInterval(updateClock, 30000);
+        });
+
+        function updateClock() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('live-clock').textContent = `Actualizado ${hh}:${mm} hrs · Wire activo`;
+        }
+
+        // Cambiar entre Modo Público General y Modo Wire (Periodista Acreditado)
+        function setMode(mode) {
+            currentMode = mode;
+            const btnReader = document.getElementById('btn-mode-reader');
+            const btnWire = document.getElementById('btn-mode-wire');
+            const wireBanner = document.getElementById('wire-banner');
+
+            if (mode === 'wire') {
+                btnWire.className = 'px-3 py-1 rounded-full text-[11px] font-medium transition-all bg-white text-black shadow-sm flex items-center gap-1';
+                btnReader.className = 'px-3 py-1 rounded-full text-[11px] font-medium transition-all text-stone-300 hover:text-white';
+                wireBanner.classList.remove('hidden');
+                showToast('Modo Wire activado: Ahora ves notas de redacción y fuentes primarias.');
+            } else {
+                btnReader.className = 'px-3 py-1 rounded-full text-[11px] font-medium transition-all bg-white text-black shadow-sm';
+                btnWire.className = 'px-3 py-1 rounded-full text-[11px] font-medium transition-all text-stone-300 hover:text-white flex items-center gap-1';
+                wireBanner.classList.add('hidden');
+                showToast('Modo Público General activado: Vista editorial simplificada.');
+            }
+            renderFeed();
+        }
+
+        // Filtros
+        function filterByRegion(region) {
+            currentRegion = region;
+            document.querySelectorAll('.region-tab').forEach(tab => {
+                if (tab.dataset.region === region) {
+                    tab.className = 'region-tab px-3 py-1.5 rounded-full bg-ink text-white whitespace-nowrap transition-colors';
+                } else {
+                    tab.className = 'region-tab px-3 py-1.5 rounded-full hover:bg-subtle text-stone-700 whitespace-nowrap transition-colors';
+                }
+            });
+            renderFeed();
+        }
+
+        function filterByTag(tag) {
+            currentTag = tag;
+            document.querySelectorAll('.tag-pill').forEach(pill => {
+                if (pill.dataset.tag === tag) {
+                    pill.classList.add('bg-stone-200', 'border-stone-400');
+                } else {
+                    pill.classList.remove('bg-stone-200', 'border-stone-400');
+                }
+            });
+            renderFeed();
+        }
+
+        // Renderizar Carrusel de Video
+        function renderVideoCarousel() {
+            const container = document.getElementById('video-carousel');
+            container.innerHTML = videoStories.map(v => `
+                <div onclick="showToast('Reproduciendo video vertical: ${v.title}')" class="min-w-[175px] sm:min-w-[200px] h-[270px] rounded-2xl bg-gradient-to-b ${v.color} p-4 flex flex-col justify-between text-white cursor-pointer relative overflow-hidden group shrink-0 shadow-sm">
+                    <div class="flex items-center justify-between z-10">
+                        <span class="text-[10px] font-bold uppercase tracking-wider bg-black/50 backdrop-blur px-2 py-0.5 rounded-full">${v.municipality}</span>
+                        <span class="text-[10px] font-medium bg-black/50 backdrop-blur px-1.5 py-0.5 rounded">${v.duration}</span>
+                    </div>
+                    <div class="absolute inset-0 flex items-center justify-center opacity-80 group-hover:scale-110 transition-transform">
+                        <div class="w-11 h-11 rounded-full bg-white/20 backdrop-blur flex items-center justify-center border border-white/40">
+                            <i data-lucide="play" class="w-5 h-5 fill-white text-white ml-0.5"></i>
+                        </div>
+                    </div>
+                    <div class="z-10">
+                        <p class="text-[10px] text-stone-300 mb-1">${v.type}</p>
+                        <h4 class="font-serif text-sm leading-tight font-medium">${v.title}</h4>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Obtener estilos de etiqueta Fact-Check
+        function getTagBadge(tag, label) {
+            switch(tag) {
+                case 'verified':
+                    return `<span class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><i data-lucide="check-circle-2" class="w-3 h-3"></i> ${label}</span>`;
+                case 'contradiction':
+                    return `<span class="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><i data-lucide="alert-triangle" class="w-3 h-3"></i> ${label}</span>`;
+                case 'boletin':
+                    return `<span class="inline-flex items-center gap-1 bg-stone-100 text-stone-700 border border-stone-300 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><i data-lucide="clipboard-list" class="w-3 h-3"></i> ${label}</span>`;
+                case 'ai':
+                    return `<span class="inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"><i data-lucide="bot" class="w-3 h-3"></i> ${label}</span>`;
+                default:
+                    return '';
+            }
+        }
+
+        // Renderizar Feed Principal
+        function renderFeed() {
+            const container = document.getElementById('news-feed');
+            const filtered = newsData.filter(item => {
+                const matchRegion = currentRegion === 'all' || item.region === currentRegion;
+                const matchTag = currentTag === 'all' || item.statusTag === currentTag;
+                return matchRegion && matchTag;
+            });
+
+            document.getElementById('story-count').textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-16 border border-dashed border-borderInk rounded-2xl">
+                        <p class="font-serif text-xl text-stone-500">No hay reportes con estos filtros por el momento.</p>
+                        <button onclick="filterByRegion('all'); filterByTag('all')" class="mt-3 text-xs font-semibold underline text-ink">Restablecer filtros</button>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map((story, idx) => `
+                <article class="border-b border-borderInk pb-6 ${idx === 0 ? 'pt-0' : 'pt-2'}">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div class="flex items-center gap-2 text-xs">
+                            <span class="font-bold uppercase tracking-wider text-ink">${story.municipality}</span>
+                            <span class="text-stone-400">·</span>
+                            <span class="text-stone-500">${story.time}</span>
+                            <span class="hidden sm:inline text-stone-400">·</span>
+                            <span class="hidden sm:inline text-stone-500">${story.sourceTier}</span>
+                        </div>
+                        ${getTagBadge(story.statusTag, story.statusLabel)}
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                        <div class="${idx === 0 ? 'md:col-span-7' : 'md:col-span-8'}">
+                            <h2 onclick="openArticleModal(${story.id})" class="font-serif ${idx === 0 ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'} font-semibold leading-tight text-ink hover:underline cursor-pointer">
+                                ${story.title}
+                            </h2>
+                            <p class="text-sm text-stone-600 mt-2 leading-relaxed">
+                                ${story.summary}
+                            </p>
+
+                            <!-- Barra de Sesgo (Bias) estilo Ground News -->
+                            <div class="mt-4">
+                                <div class="flex items-center justify-between text-[10px] font-semibold text-stone-500 uppercase tracking-wider mb-1">
+                                    <span>Izq ${story.bias.left}%</span>
+                                    <span>${story.sourceCount} fuentes monitoreadas</span>
+                                    <span>Der ${story.bias.right}%</span>
+                                </div>
+                                <div class="w-full h-2 rounded-full overflow-hidden flex bg-stone-100">
+                                    <div class="bg-biasLeft h-full" style="width: ${story.bias.left}%"></div>
+                                    <div class="bg-biasCenter h-full" style="width: ${story.bias.center}%"></div>
+                                    <div class="bg-biasRight h-full" style="width: ${story.bias.right}%"></div>
+                                </div>
+                            </div>
+
+                            <!-- Bloque Exclusivo para Periodistas Acreditados (Modo Wire) -->
+                            ${currentMode === 'wire' ? `
+                                <div class="mt-4 bg-[#f4f4f1] border-l-2 border-ink p-3 rounded-r-lg text-xs">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="font-bold uppercase tracking-wider text-[10px] text-ink flex items-center gap-1">
+                                            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Nota de Redacción (Wire)
+                                        </span>
+                                        <span class="text-[10px] text-emerald-700 font-semibold">Editor verificado</span>
+                                    </div>
+                                    <p class="text-stone-700">${story.wireNote}</p>
+                                </div>
+                            ` : ''}
+                        </div>
+
+                        <div class="${idx === 0 ? 'md:col-span-5' : 'md:col-span-4'}">
+                            <img src="${story.image}" alt="${story.title}" onclick="openArticleModal(${story.id})" class="w-full h-44 md:h-36 object-cover rounded-xl cursor-pointer hover:opacity-95 transition-opacity border border-borderInk">
+                        </div>
+                    </div>
+                </article>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // Abrir detalle del expediente
+        function openArticleModal(id) {
+            const story = newsData.find(s => s.id === id);
+            if (!story) return;
+
+            const content = document.getElementById('modal-article-content');
+            content.innerHTML = `
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <span class="text-xs font-bold uppercase tracking-wider text-ink">${story.municipality} (${story.region})</span>
+                    ${getTagBadge(story.statusTag, story.statusLabel)}
+                </div>
+                <h2 class="font-serif text-2xl sm:text-3xl font-bold leading-tight mb-3">${story.title}</h2>
+                <img src="${story.image}" class="w-full h-56 object-cover rounded-xl mb-4 border border-borderInk">
+                <p class="text-sm text-stone-700 leading-relaxed mb-5">${story.summary}</p>
+                
+                <div class="bg-subtle p-4 rounded-xl border border-borderInk mb-4">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-ink mb-2">Desglose de Cobertura por Sesgo (${story.sourceCount} medios)</h4>
+                    <div class="w-full h-3 rounded-full overflow-hidden flex mb-2">
+                        <div class="bg-biasLeft h-full" style="width: ${story.bias.left}%"></div>
+                        <div class="bg-biasCenter h-full" style="width: ${story.bias.center}%"></div>
+                        <div class="bg-biasRight h-full" style="width: ${story.bias.right}%"></div>
+                    </div>
+                    <div class="flex justify-between text-xs font-medium text-stone-600">
+                        <span>Izquierda: ${story.bias.left}%</span>
+                        <span>Centro: ${story.bias.center}%</span>
+                        <span>Derecha: ${story.bias.right}%</span>
+                    </div>
+                </div>
+
+                <div class="border border-stone-200 rounded-xl p-4">
+                    <h4 class="text-xs font-bold uppercase tracking-wider text-ink mb-1">Verificación Editorial</h4>
+                    <p class="text-xs text-stone-600">${currentMode === 'wire' ? story.wireNote : 'Inicia sesión con tu acreditación de periodista (Modo Wire) para acceder a los archivos crudos, comunicados íntegros y metadatos de verificación.'}</p>
+                </div>
+            `;
+            openModal('modal-article');
+            lucide.createIcons();
+        }
+
+        // Simular una nueva alerta en tiempo real en el Wire
+        function simulateNewWireAlert() {
+            const newId = newsData.length + 1;
+            newsData.unshift({
+                id: newId,
+                title: 'ÚLTIMO MINUTO: Reportan falla eléctrica generalizada en cabecera de Calera',
+                summary: 'Cuentas hiperlocales en X y grupos de WhatsApp confirman interrupción del suministro en al menos 6 colonias. Se espera postura oficial de CFE.',
+                region: 'Fresnillo',
+                municipality: 'Calera',
+                time: 'Justo ahora',
+                sourceCount: 2,
+                sourceTier: 'Hiperlocal · Reporte Ciudadano',
+                bias: { left: 10, center: 80, right: 10 },
+                statusTag: 'verified',
+                statusLabel: 'Confirmado en campo',
+                image: 'https://placehold.co/800x420/0f172a/f8fafc?text=URGENTE+%C2%B7+Calera+en+Vivo',
+                wireNote: 'Alerta emitida al minuto desde monitoreo automático de redes sociales. Confirmado por corresponsal.',
+                editorVerified: true
+            });
+            filterByRegion('all');
+            showToast('Nueva alerta recibida en el Wire: Calera');
+        }
+
+        // Utilidades de Modales y Toast
+        function openModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            toast.classList.add('opacity-100');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+                toast.classList.remove('opacity-100');
+            }, 3200);
+        }
+
+        // Registro de Service Worker e instalación de PWA
+        let deferredPrompt = null;
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => console.log('ZacWire SW registrado correctamente'))
+                    .catch((err) => console.log('Error al registrar SW:', err));
+            });
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            const installBtn = document.getElementById('btn-install-pwa');
+            if (installBtn) {
+                installBtn.classList.remove('hidden');
+            }
+        });
+
+        async function installPWA() {
+            if (!deferredPrompt) return;
+            deferredPrompt.prompt();
+            const { outcome } = await deferredPrompt.userChoice;
+            if (outcome === 'accepted') {
+                showToast('¡ZacWire se está instalando en tu dispositivo!');
+            }
+            deferredPrompt = null;
+            document.getElementById('btn-install-pwa').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
