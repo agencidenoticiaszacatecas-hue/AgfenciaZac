@@ -162,6 +162,9 @@ FUENTES_CONFIABLES: Set[str] = {
 def _limpiar_texto_html(texto: str) -> str:
     """Elimina etiquetas HTML básicas y normaliza espacios."""
     sin_tags = re.sub(r"<[^>]+>", " ", texto or "")
+    return re.sub(r"\s+", " ", unescape(sin_tags)).strip()
+
+
 def _sin_acentos(texto: str) -> str:
     """Convierte a minúsculas y elimina acentos para comparaciones consistentes."""
     norm = unicodedata.normalize("NFD", (texto or "").lower())
