@@ -55,11 +55,11 @@
             <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Correo electrónico</label>
-                    <input id="login-email" type="email" required placeholder="editor@zacwire.mx" class="w-full rounded-xl border border-borderInk px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    <input id="login-email" type="email" required autocomplete="username" placeholder="editor@zacwire.mx" class="w-full rounded-xl border border-borderInk px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Contraseña</label>
-                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full rounded-xl border border-borderInk px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+                    <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••" class="w-full rounded-xl border border-borderInk px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
                 </div>
 
                 <p id="login-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
@@ -179,6 +179,17 @@
 
             <!-- VISTA 1: Cola de Verificación -->
             <section id="tab-queue" class="space-y-4">
+                <div class="flex flex-wrap items-center gap-2 bg-white p-3 rounded-2xl border border-borderInk">
+                    <span class="text-xs font-semibold text-slate-500 px-1">Zona:</span>
+                    <select id="filter-region" onchange="renderQueue()" class="text-xs rounded-xl border border-borderInk px-3 py-1.5 bg-slate-50 focus:outline-none">
+                        <option value="ALL">Todas las zonas</option>
+                        <option value="Centro">Centro</option>
+                        <option value="Fresnillo">Fresnillo</option>
+                        <option value="Semidesierto">Semidesierto</option>
+                        <option value="Cañones">Cañones</option>
+                        <option value="Sureste">Sureste</option>
+                    </select>
+                </div>
                 <div id="queue-list" class="space-y-4"></div>
             </section>
 
@@ -288,12 +299,31 @@
         let approvedCount = 0;
         let queueItems = [];
         let trashItems = [];
+        let articlesChannel = null;
 
         const accreditations = [
             { id: 101, name: 'Mariana López', media: 'Reportera Independiente · Fresnillo', email: 'm.lopez@ejemplo.mx', status: 'pending' },
             { id: 102, name: 'Carlos Mendoza', media: 'Corresponsal · Zacatecas Centro', email: 'cmendoza@ejemplo.mx', status: 'pending' },
             { id: 103, name: 'Sofía Ramírez', media: 'Radio Regional Los Cañones', email: 's.ramirez@ejemplo.mx', status: 'pending' }
         ];
+
+        function escapeHtml(text = '') {
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function sanitizeUrl(url = '') {
+            try {
+                const parsed = new URL(url);
+                return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.href : '';
+            } catch {
+                return '';
+            }
+        }
 
         document.addEventListener('DOMContentLoaded', async () => {
             renderAccreditations();
@@ -337,9 +367,32 @@
 
             await loadQueueFromSupabase();
             await loadTrashFromSupabase();
+            subscribeArticlesRealtime();
+        }
+
+        function subscribeArticlesRealtime() {
+            if (articlesChannel) {
+                supabaseClient.removeChannel(articlesChannel);
+                articlesChannel = null;
+            }
+            articlesChannel = supabaseClient
+                .channel('zacwire-admin-articles')
+                .on(
+                    'postgres_changes',
+                    { event: '*', schema: 'public', table: 'articles' },
+                    async () => {
+                        await loadQueueFromSupabase();
+                        await loadTrashFromSupabase();
+                    }
+                )
+                .subscribe();
         }
 
         function showLoginGate(errorMsg = '') {
+            if (articlesChannel) {
+                supabaseClient.removeChannel(articlesChannel);
+                articlesChannel = null;
+            }
             currentUser = null;
             currentProfile = null;
             document.getElementById('app-sidebar').classList.add('hidden');
@@ -403,15 +456,17 @@
                     queueItems = (data || []).map(row => ({
                         id: row.id,
                         title: row.title,
+                        originalUrl: sanitizeUrl(row.original_url || ''),
                         source: row.sources?.name || 'Scraper ZacWire',
-                        region: `${row.regions?.name || 'Zacatecas'}${row.municipalities?.name ? ' · ' + row.municipalities.name : ''}`,
+                        regionName: row.regions?.name || 'Centro',
+                        region: `${row.regions?.name || 'Centro'}${row.municipalities?.name ? ' · ' + row.municipalities.name : ''}`,
                         detectedTag: row.tag || 'pending',
                         detectedLabel: formatTagLabel(row.tag, row.boletin_similarity),
                         reason: row.system_reason || row.summary || 'Lista para revisión editorial.',
                         bias: {
-                            left: row.bias_left ?? 33,
-                            center: row.bias_center ?? 34,
-                            right: row.bias_right ?? 33
+                            left: Number(row.bias_left ?? 33),
+                            center: Number(row.bias_center ?? 34),
+                            right: Number(row.bias_right ?? 33)
                         },
                         time: row.created_at ? new Date(row.created_at).toLocaleString('es-MX', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' }) : 'Reciente'
                     }));
@@ -493,68 +548,90 @@
 
         function renderQueue() {
             const container = document.getElementById('queue-list');
+            const selectedRegion = document.getElementById('filter-region')?.value || 'ALL';
+            const visibleItems = selectedRegion === 'ALL'
+                ? queueItems
+                : queueItems.filter(i => i.regionName === selectedRegion);
+
             document.getElementById('badge-queue').textContent = queueItems.length;
             document.getElementById('kpi-pending').textContent = queueItems.length;
             document.getElementById('kpi-ai').textContent = queueItems.filter(i => i.detectedTag === 'ai').length;
             document.getElementById('kpi-boletin').textContent = queueItems.filter(i => i.detectedTag === 'boletin').length;
 
-            if (queueItems.length === 0) {
+            if (visibleItems.length === 0) {
                 container.innerHTML = `
                     <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
                         <i data-lucide="check-circle" class="w-10 h-10 text-emerald-500 mx-auto mb-2"></i>
                         <h3 class="font-semibold text-slate-900">Todo verificado</h3>
-                        <p class="text-xs text-slate-500 mt-1">No hay elementos pendientes en la cola editorial en Supabase por ahora.</p>
+                        <p class="text-xs text-slate-500 mt-1">No hay elementos pendientes en esta zona por ahora.</p>
                     </div>`;
                 lucide.createIcons();
                 return;
             }
 
-            container.innerHTML = queueItems.map(item => `
-                <article id="card-${item.id}" class="bg-white rounded-2xl border border-borderInk p-5 shadow-sm transition-all">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div class="flex items-center gap-2 text-xs text-slate-500">
-                            <span class="font-bold text-slate-900 uppercase tracking-wider">${item.region}</span>
-                            <span>·</span>
-                            <span>${item.source}</span>
-                            <span>·</span>
-                            <span>${item.time}</span>
-                        </div>
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getTagStyle(item.detectedTag)}">
-                            ${item.detectedLabel}
-                        </span>
-                    </div>
+            container.innerHTML = visibleItems.map(item => {
+                const safeId = escapeHtml(item.id);
+                const safeRegion = escapeHtml(item.region);
+                const safeSource = escapeHtml(item.source);
+                const safeTime = escapeHtml(item.time);
+                const safeLabel = escapeHtml(item.detectedLabel);
+                const safeTitle = escapeHtml(item.title);
+                const safeReason = escapeHtml(item.reason);
+                const safeUrl = sanitizeUrl(item.originalUrl);
 
-                    <h3 class="font-serif text-xl font-semibold text-slate-900 leading-snug">${item.title}</h3>
-                    <p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        <strong>Análisis del sistema:</strong> ${item.reason}
-                    </p>
-
-                    <div class="mt-4 pt-4 border-t border-borderInk flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div class="flex-1 max-w-xs">
-                            <div class="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
-                                <span class="text-biasLeft">Izq ${item.bias.left}%</span>
-                                <span class="text-biasCenter">Centro ${item.bias.center}%</span>
-                                <span class="text-biasRight">Der ${item.bias.right}%</span>
+                return `
+                    <article id="card-${safeId}" class="bg-white rounded-2xl border border-borderInk p-5 shadow-sm transition-all">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div class="flex items-center gap-2 text-xs text-slate-500">
+                                <span class="font-bold text-slate-900 uppercase tracking-wider">${safeRegion}</span>
+                                <span>·</span>
+                                <span>${safeSource}</span>
+                                <span>·</span>
+                                <span>${safeTime}</span>
                             </div>
-                            <div class="w-full h-2 rounded-full overflow-hidden flex bg-slate-100">
-                                <div class="bg-biasLeft h-full" style="width: ${item.bias.left}%"></div>
-                                <div class="bg-biasCenter h-full" style="width: ${item.bias.center}%"></div>
-                                <div class="bg-biasRight h-full" style="width: ${item.bias.right}%"></div>
-                            </div>
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getTagStyle(item.detectedTag)}">
+                                ${safeLabel}
+                            </span>
                         </div>
 
-                        <div class="flex items-center gap-2">
-                            <button onclick="resolveQueue('${item.id}', 'reject')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors">
-                                Descartar
-                            </button>
-                            <button onclick="resolveQueue('${item.id}', 'approve')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
-                                <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                                Aprobar y Publicar
-                            </button>
+                        <h3 class="font-serif text-xl font-semibold text-slate-900 leading-snug">${safeTitle}</h3>
+                        ${safeUrl ? `
+                            <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:underline mt-2">
+                                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                                Abrir fuente original
+                            </a>
+                        ` : ''}
+                        <p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            <strong>Análisis del sistema:</strong> ${safeReason}
+                        </p>
+
+                        <div class="mt-4 pt-4 border-t border-borderInk flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div class="flex-1 max-w-xs">
+                                <div class="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
+                                    <span class="text-biasLeft">Izq ${item.bias.left}%</span>
+                                    <span class="text-biasCenter">Centro ${item.bias.center}%</span>
+                                    <span class="text-biasRight">Der ${item.bias.right}%</span>
+                                </div>
+                                <div class="w-full h-2 rounded-full overflow-hidden flex bg-slate-100">
+                                    <div class="bg-biasLeft h-full" style="width: ${item.bias.left}%"></div>
+                                    <div class="bg-biasCenter h-full" style="width: ${item.bias.center}%"></div>
+                                    <div class="bg-biasRight h-full" style="width: ${item.bias.right}%"></div>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                <button onclick="resolveQueue('${safeId}', 'reject')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors">
+                                    Descartar
+                                </button>
+                                <button onclick="resolveQueue('${safeId}', 'approve')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                    Aprobar y Publicar
+                                </button>
+                            </div>
                         </div>
-                    </div>
-                </article>
-            `).join('');
+                    </article>
+                `;
+            }).join('');
             lucide.createIcons();
         }
 
@@ -611,34 +688,43 @@
                 return;
             }
 
-            container.innerHTML = trashItems.map(item => `
-                <article id="trash-${item.id}" class="bg-white rounded-2xl border border-rose-100 p-5 shadow-sm transition-all">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div class="flex items-center gap-2 text-xs text-slate-500">
-                            <span class="font-bold text-slate-900 uppercase tracking-wider">${item.region}</span>
-                            <span>·</span>
-                            <span>${item.source}</span>
-                            <span>·</span>
-                            <span>${item.time}</span>
+            container.innerHTML = trashItems.map(item => {
+                const safeId = escapeHtml(item.id);
+                const safeRegion = escapeHtml(item.region);
+                const safeSource = escapeHtml(item.source);
+                const safeTime = escapeHtml(item.time);
+                const safeTitle = escapeHtml(item.title);
+                const safeReason = escapeHtml(item.reason);
+
+                return `
+                    <article id="trash-${safeId}" class="bg-white rounded-2xl border border-rose-100 p-5 shadow-sm transition-all">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div class="flex items-center gap-2 text-xs text-slate-500">
+                                <span class="font-bold text-slate-900 uppercase tracking-wider">${safeRegion}</span>
+                                <span>·</span>
+                                <span>${safeSource}</span>
+                                <span>·</span>
+                                <span>${safeTime}</span>
+                            </div>
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-rose-50 text-rose-700 border-rose-200">
+                                Descartada
+                            </span>
                         </div>
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border bg-rose-50 text-rose-700 border-rose-200">
-                            Descartada
-                        </span>
-                    </div>
 
-                    <h3 class="font-serif text-lg font-semibold text-slate-800 leading-snug">${item.title}</h3>
-                    <p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        ${item.reason}
-                    </p>
+                        <h3 class="font-serif text-lg font-semibold text-slate-800 leading-snug">${safeTitle}</h3>
+                        <p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                            ${safeReason}
+                        </p>
 
-                    <div class="mt-4 pt-4 border-t border-borderInk flex items-center justify-end gap-2">
-                        <button onclick="restoreFromTrash('${item.id}')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
-                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                            Restaurar a la Cola
-                        </button>
-                    </div>
-                </article>
-            `).join('');
+                        <div class="mt-4 pt-4 border-t border-borderInk flex items-center justify-end gap-2">
+                            <button onclick="restoreFromTrash('${safeId}')" class="px-4 py-2 rounded-xl text-xs font-semibold bg-[#121212] hover:bg-stone-800 text-white transition-colors flex items-center gap-1.5">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                Restaurar a la Cola
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
             lucide.createIcons();
         }
 
@@ -670,8 +756,8 @@
             container.innerHTML = accreditations.map(acc => `
                 <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <p class="font-semibold text-sm text-slate-900">${acc.name}</p>
-                        <p class="text-xs text-slate-500">${acc.media} · ${acc.email}</p>
+                        <p class="font-semibold text-sm text-slate-900">${escapeHtml(acc.name)}</p>
+                        <p class="text-xs text-slate-500">${escapeHtml(acc.media)} · ${escapeHtml(acc.email)}</p>
                     </div>
                     <div class="flex items-center gap-2">
                         <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">Pendiente</span>
@@ -683,8 +769,8 @@
         async function sendWireAlert(e) {
             e.preventDefault();
             const mun = document.getElementById('alert-mun').value;
-            const title = document.getElementById('alert-title').value;
-            const note = document.getElementById('alert-note').value;
+            const title = document.getElementById('alert-title').value.trim();
+            const note = document.getElementById('alert-note').value.trim();
             const tagLabel = document.getElementById('alert-tag').value;
 
             const tagMap = {

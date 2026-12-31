@@ -197,17 +197,13 @@
                 <div class="rounded-2xl bg-ink text-white p-4 border border-neutral-800">
                     <div class="flex items-center gap-1.5 mb-1">
                         <i data-lucide="eye-off" class="w-3.5 h-3.5 text-amber-400"></i>
-                        <h2 class="font-serif text-base font-bold">Puntos Ciegos Hoy</h2>
+                        <h2 class="font-serif text-base font-bold">Puntos Ciegos (7 días)</h2>
                     </div>
-                    <p class="text-[11px] text-neutral-400 leading-relaxed mb-3">
-                        Municipios con baja cobertura verificada en las últimas 48 horas.
+                    <p id="blind-spots-subtitle" class="text-[11px] text-neutral-400 leading-relaxed mb-3">
+                        Municipios y zonas con menor cobertura verificada esta semana.
                     </p>
                     <div id="blind-spots-list" class="flex flex-wrap gap-1.5">
-                        <span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-200 border border-neutral-700">El Salvador</span>
-                        <span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-200 border border-neutral-700">Melchor Ocampo</span>
-                        <span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-200 border border-neutral-700">Apulco</span>
-                        <span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-200 border border-neutral-700">Atolinga</span>
-                        <span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-200 border border-neutral-700">Jiménez del Teul</span>
+                        <span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-400 border border-neutral-700">Calculando cobertura semanal...</span>
                     </div>
                 </div>
             </aside>
@@ -291,6 +287,12 @@
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
         const ALL_REGIONS = ['Centro', 'Fresnillo', 'Semidesierto', 'Cañones', 'Sureste'];
+        const KEY_MUNICIPALITIES = [
+            'El Salvador', 'Melchor Ocampo', 'Apulco', 'Atolinga', 'Jiménez del Teul',
+            'Mezquital del Oro', 'Momax', 'Susticacán', 'Apzol', 'Genaro Codina',
+            'Huanusco', 'Moyahua', 'Mazapil', 'Concepción del Oro', 'Villa de Cos',
+            'Chalchihuites', 'Valparaíso', 'Monte Escobedo', 'Tepechitlán', 'Tepetongo'
+        ];
 
         let allArticles = [];
         let activeRegion = 'ALL';
@@ -384,15 +386,53 @@
             document.getElementById('state-bias-center-bar').style.width = `${center}%`;
             document.getElementById('state-bias-right-bar').style.width = `${right}%`;
 
-            const coveredRegions = new Set(allArticles.map(i => i.regions?.name).filter(Boolean));
-            const missingRegions = ALL_REGIONS.filter(r => !coveredRegions.has(r));
-            const blindContainer = document.getElementById('blind-spots-list');
+            // Puntos ciegos dinámicos: ventana móvil de últimos 7 días (actualización semanal automática)
+            const nowMs = Date.now();
+            const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+            const weeklyArticles = allArticles.filter(i => {
+                if (!i.published_at) return true;
+                const ts = new Date(i.published_at).getTime();
+                return !Number.isNaN(ts) && (nowMs - ts) <= sevenDaysMs;
+            });
 
-            if (allArticles.length > 0 && missingRegions.length > 0) {
-                blindContainer.innerHTML = missingRegions.map(r =>
-                    `<span class="px-2.5 py-1 rounded-md text-[11px] bg-neutral-800 text-neutral-200 border border-neutral-700">${escapeHtml(r)}</span>`
-                ).join('');
+            const regionCounts = {};
+            ALL_REGIONS.forEach(r => { regionCounts[r] = 0; });
+            const munCounts = {};
+            KEY_MUNICIPALITIES.forEach(m => { munCounts[m] = 0; });
+
+            weeklyArticles.forEach(i => {
+                const rName = i.regions?.name;
+                if (rName && Object.prototype.hasOwnProperty.call(regionCounts, rName)) {
+                    regionCounts[rName] += 1;
+                }
+                const mName = i.municipalities?.name;
+                if (mName) {
+                    munCounts[mName] = (munCounts[mName] || 0) + 1;
+                }
+            });
+
+            // Priorizar municipios con 0 notas o menor conteo esta semana
+            const lowestMunicipalities = Object.entries(munCounts)
+                .sort((a, b) => a[1] - b[1])
+                .slice(0, 5);
+
+            // También mostrar la región con menor cobertura esta semana
+            const lowestRegion = Object.entries(regionCounts)
+                .sort((a, b) => a[1] - b[1])[0];
+
+            const blindSub = document.getElementById('blind-spots-subtitle');
+            if (blindSub && lowestRegion) {
+                blindSub.textContent = `Últimos 7 días (${weeklyArticles.length} notas). Zona con menor cobertura: ${lowestRegion[0]} (${lowestRegion[1]}).`;
             }
+
+            const blindContainer = document.getElementById('blind-spots-list');
+            blindContainer.innerHTML = lowestMunicipalities.map(([name, cnt]) => {
+                const label = cnt === 0 ? `${escapeHtml(name)} · 0` : `${escapeHtml(name)} · ${cnt}`;
+                const badgeCls = cnt === 0
+                    ? 'bg-neutral-800 text-amber-300 border-amber-500/30'
+                    : 'bg-neutral-800 text-neutral-200 border-neutral-700';
+                return `<span class="px-2.5 py-1 rounded-md text-[11px] border ${badgeCls}">${label}</span>`;
+            }).join('');
         }
 
         async function loadPublishedArticles() {
@@ -418,8 +458,40 @@
                 banner.classList.remove('hidden');
                 allArticles = [];
             }
+            renderVideoWireStrip();
             updateStateObservatory();
             renderArticles();
+        }
+
+        function renderVideoWireStrip() {
+            const strip = document.getElementById('video-wire-strip');
+            if (!strip) return;
+
+            const videoArticles = allArticles
+                .filter(item => Boolean(sanitizeUrl(item.video_url)))
+                .slice(0, 8);
+
+            if (!videoArticles.length) return;
+
+            strip.innerHTML = videoArticles.map(item => {
+                const region = escapeHtml(item.municipalities?.name || item.regions?.name || 'Zacatecas');
+                const source = escapeHtml(item.sources?.name || 'Pulso Ciudadano');
+                const title = escapeHtml(item.title || 'Reporte en video');
+                const safeVideoUrl = sanitizeUrl(item.video_url);
+                const safeThumb = sanitizeUrl(item.image_url);
+
+                return `
+                    <a href="${safeVideoUrl}" target="_blank" rel="noopener noreferrer" class="min-w-[250px] sm:min-w-[280px] rounded-2xl bg-neutral-950 text-white p-4 flex flex-col justify-between h-32 border border-neutral-800 hover:border-neutral-500 transition-colors overflow-hidden relative group">
+                        ${safeThumb ? `<img src="${safeThumb}" alt="${title}" loading="lazy" class="absolute inset-0 w-full h-full object-cover opacity-30 group-hover:opacity-40 transition-opacity" onerror="this.remove()">` : ''}
+                        <div class="relative z-10 flex items-center justify-between text-[10px] uppercase tracking-widest text-neutral-300">
+                            <span>${region}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold">VIDEO</span>
+                        </div>
+                        <p class="relative z-10 font-serif text-sm font-semibold leading-snug line-clamp-2">${title}</p>
+                        <span class="relative z-10 text-[10px] text-neutral-300">${source}</span>
+                    </a>
+                `;
+            }).join('');
         }
 
         function renderArticles() {
