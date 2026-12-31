@@ -440,7 +440,7 @@
             try {
                 const { data, error } = await supabaseClient
                     .from('articles')
-                    .select('id, title, summary, original_url, image_url, tag, bias_left, bias_center, bias_right, published_at, regions(name), municipalities(name), sources(name)')
+                    .select('id, title, summary, original_url, image_url, video_url, tag, bias_left, bias_center, bias_right, published_at, regions(name), municipalities(name), sources(name)')
                     .eq('status', 'published')
                     .order('published_at', { ascending: false })
                     .limit(60);
@@ -469,13 +469,13 @@
 
             const videoArticles = allArticles
                 .filter(item => Boolean(sanitizeUrl(item.video_url)))
-                .slice(0, 8);
+                .slice(0, 12);
 
             if (!videoArticles.length) return;
 
             strip.innerHTML = videoArticles.map(item => {
                 const region = escapeHtml(item.municipalities?.name || item.regions?.name || 'Zacatecas');
-                const source = escapeHtml(item.sources?.name || 'Pulso Ciudadano');
+                const source = escapeHtml(item.sources?.name || detectSocialPlatform(item.video_url || item.original_url));
                 const title = escapeHtml(item.title || 'Reporte en video');
                 const safeVideoUrl = sanitizeUrl(item.video_url);
                 const safeThumb = sanitizeUrl(item.image_url);
@@ -492,6 +492,16 @@
                     </a>
                 `;
             }).join('');
+        }
+
+        function detectSocialPlatform(url = '') {
+            const u = String(url).toLowerCase();
+            if (u.includes('tiktok.com')) return 'TikTok · Pulso Ciudadano';
+            if (u.includes('instagram.com')) return 'Instagram · Pulso Ciudadano';
+            if (u.includes('facebook.com') || u.includes('fb.watch')) return 'Facebook · Pulso Ciudadano';
+            if (u.includes('x.com') || u.includes('twitter.com')) return 'X · Pulso Ciudadano';
+            if (u.includes('youtube.com') || u.includes('youtu.be')) return 'YouTube · Reporte';
+            return 'Red Social · Verificado';
         }
 
         function renderArticles() {
