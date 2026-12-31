@@ -115,6 +115,27 @@ FUENTES_MONITOREO = [
     {"nombre": "Pinos y Loreto", "tier": "Hiperlocal", "tipo": "rss", "url": "https://news.google.com/rss/search?q=(Pinos+OR+Loreto)+Zacatecas+noticias&hl=es-419&gl=MX&ceid=MX:es-419", "bias_base": {"left": 25, "center": 55, "right": 20}},
 ]
 
+# Fuentes establecidas autorizadas para sumar voto en la autopublicación (2+ fuentes distintas)
+FUENTES_CONFIABLES: Set[str] = {
+    "NTR Zacatecas",
+    "La Jornada Zacatecas",
+    "Imagen Zacatecas",
+    "El Sol de Zacatecas",
+    "Página 24 Zacatecas",
+    "Express Zacatecas",
+    "Mirador Zacatecas",
+    "ZacatecasOnline",
+    "Líder Empresarial Zacatecas",
+    "Milenio Zacatecas",
+    "El Universal Zacatecas",
+    "Excélsior Zacatecas",
+    "Proceso Zacatecas",
+    "Aristegui Noticias Zacatecas",
+    "Animal Político Zacatecas",
+    "El Heraldo Zacatecas",
+    "La Jornada Nacional",
+}
+
 
 def _limpiar_texto_html(texto: str) -> str:
     """Elimina etiquetas HTML básicas y normaliza espacios."""
@@ -211,10 +232,14 @@ def _similitud_titular(a: str, b: str) -> float:
 def aplicar_cotejo_cruzado(cola_editor: List[Dict], recientes_supabase: List[Dict]) -> List[Dict]:
     """
     Cruza cada nota contra otras notas del ciclo y recientes en Supabase.
-    Si 2+ fuentes distintas cubren el mismo hecho, eleva el cotejo automático.
+    Autopublica únicamente cuando 2+ fuentes confiables distintas cubren el mismo hecho
+    sin contradicciones ni sospecha de boletín/IA; el resto queda en cola humana ('in_queue').
     """
     for idx, nota in enumerate(cola_editor):
         coincidencias: List[str] = []
+        fuentes_confiables_match: Set[str] = set()
+        if nota["fuente"] in FUENTES_CONFIABLES:
+            fuentes_confiables_match.add(nota["fuente"])
         contradiccion = False
 
         # 1. Cotejo contra otras notas del mismo ciclo
@@ -223,12 +248,18 @@ def aplicar_cotejo_cruzado(cola_editor: List[Dict], recientes_supabase: List[Dic
                 continue
             if _similitud_titular(nota["titulo"], otra["titulo"]) >= 0.52:
                 coincidencias.append(otra["fuente"])
+                if otra["fuente"] in FUENTES_CONFIABLES:
+                    fuentes_confiables_match.add(otra["fuente"])
 
         # 2. Cotejo contra notas recientes en Supabase
         for prev in recientes_supabase:
             prev_title = prev.get("title") or ""
             if _similitud_titular(nota["titulo"], prev_title) >= 0.55:
                 coincidencias.append("historial_supabase")
+                prev_source = (prev.get("summary") or "")
+                for fc in FUENTES_CONFIABLES:
+                    if fc != nota["fuente"] and fc in prev_source:
+                        fuentes_confiables_match.add(fc)
 
         # Detección simple de señales de contradicción en titulares cruzados
         texto_lower = nota["titulo"].lower()
@@ -236,18 +267,36 @@ def aplicar_cotejo_cruzado(cola_editor: List[Dict], recientes_supabase: List[Dic
             contradiccion = True
 
         fuentes_unicas = sorted(set(coincidencias))
+        fuentes_conf_ordenadas = sorted(fuentes_confiables_match)
         nota["cotejo_fuentes"] = fuentes_unicas
+        nota["status_sugerido"] = "in_queue"
+        nota["autopublicada"] = False
 
         if contradiccion:
             nota["tag_sugerido"] = "contradiction"
+            nota["status_sugerido"] = "in_queue"
             nota["razon_sistema"] = (
-                f"Posible contradicción detectada al cotejar con {len(fuentes_unicas)} fuente(s). "
+                f"Revisión humana obligatoria: posible contradicción al cotejar con {len(fuentes_unicas)} fuente(s). "
+                + nota["razon_sistema"]
+            )
+        elif (
+            len(fuentes_conf_ordenadas) >= 2
+            and nota["tag_sugerido"] not in ("boletin", "ai", "contradiction")
+        ):
+            nota["tag_sugerido"] = "verified"
+            nota["status_sugerido"] = "published"
+            nota["autopublicada"] = True
+            nota["razon_sistema"] = (
+                f"Autopublicada: corroborada por {len(fuentes_conf_ordenadas)} fuentes confiables "
+                f"({', '.join(fuentes_conf_ordenadas[:3])}). "
                 + nota["razon_sistema"]
             )
         elif len(fuentes_unicas) >= 1 and nota["tag_sugerido"] == "pending":
             nota["tag_sugerido"] = "verified"
+            nota["status_sugerido"] = "in_queue"
             nota["razon_sistema"] = (
-                f"Cotejo automático: coincide con {', '.join(fuentes_unicas[:2])}. "
+                f"Cotejo parcial (en cola humana): coincide con {', '.join(fuentes_unicas[:2])}, "
+                "pero no alcanza 2 fuentes confiables distintas. "
                 + nota["razon_sistema"]
             )
 
@@ -294,8 +343,8 @@ def _obtener_catalogo_geografico_supabase(headers: Dict[str, str]) -> Tuple[Dict
 
 
 def _obtener_recientes_para_cotejo(headers: Dict[str, str]) -> List[Dict]:
-    """Trae titulares recientes para cotejo cruzado."""
-    endpoint = f"{SUPABASE_URL}/rest/v1/articles?select=title,status&order=created_at.desc&limit=120"
+    """Trae titulares recientes y resumen (para identificar fuente) para cotejo cruzado."""
+    endpoint = f"{SUPABASE_URL}/rest/v1/articles?select=title,summary,status&order=created_at.desc&limit=120"
     try:
         resp = requests.get(endpoint, headers=headers, timeout=12)
         if resp.status_code == 200:
@@ -341,6 +390,8 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
 
         region_id = regiones_map.get((nota.get("region") or "").strip().lower())
         municipality_id = municipios_map.get((nota.get("municipio") or "").strip().lower())
+        es_autopub = nota.get("status_sugerido") == "published"
+        ahora_iso = datetime.utcnow().isoformat() + "Z" if es_autopub else None
 
         payload = {
             "title": nota["titulo"],
@@ -348,19 +399,21 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
             "original_url": nota.get("original_url"),
             "region_id": region_id,
             "municipality_id": municipality_id,
-            "status": "in_queue",
+            "status": "published" if es_autopub else "in_queue",
             "tag": nota["tag_sugerido"],
             "boletin_similarity": nota["similitud_boletin"],
             "system_reason": nota["razon_sistema"],
             "bias_left": nota["bias_estimado"]["left"],
             "bias_center": nota["bias_estimado"]["center"],
             "bias_right": nota["bias_estimado"]["right"],
-            "editor_verified": False
+            "editor_verified": False,
+            "published_at": ahora_iso,
         }
         try:
             resp = requests.post(endpoint, headers=headers, json=payload, timeout=15)
             if resp.status_code in (200, 201):
-                print(f"[OK] Insertada en Supabase: {nota['titulo']}")
+                etiqueta_log = "AUTOPUBLICADA" if es_autopub else "EN COLA"
+                print(f"[OK · {etiqueta_log}] {nota['titulo']}")
                 titulos_existentes.add(titulo_norm)
                 if url_norm:
                     urls_existentes.add(url_norm)
