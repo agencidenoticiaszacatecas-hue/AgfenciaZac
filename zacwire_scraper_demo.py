@@ -16,6 +16,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from html import unescape
 from typing import Dict, List, Optional, Set, Tuple
+import unicodedata
 from urllib.parse import urlparse
 
 # Intentar importar librerías externas (opcional para que el demo corra siempre)
@@ -73,11 +74,32 @@ SUPABASE_URL = _sanear_supabase_url(SUPABASE_URL)
 # ==============================================================================
 
 REGIONES_ZACATECAS = {
-    "Centro": ["zacatecas", "guadalupe", "morelos", "vetagrande", "trancoso", "pánuco", "panuco"],
-    "Fresnillo": ["fresnillo", "calera", "valparaíso", "valparaiso", "sain alto", "enrique estrada"],
-    "Semidesierto": ["mazapil", "concepción del oro", "concepcion del oro", "melchor ocampo", "el salvador"],
-    "Cañones": ["jerez", "tlaltenango", "jalpa", "nochistlán", "nochistlan", "juchipila", "villanueva"],
-    "Sureste": ["río grande", "rio grande", "sombrerete", "miguel auza", "juan aldama", "loreto", "pinos"]
+    "Centro": [
+        "zacatecas", "guadalupe", "morelos", "vetagrande", "trancoso", "panuco",
+        "genaro codina", "ojocaliente", "ciudad cuauhtemoc", "cuauhtemoc", "luis moya"
+    ],
+    "Fresnillo": [
+        "fresnillo", "calera", "valparaiso", "sain alto", "general enrique estrada",
+        "enrique estrada", "canitas de felipe pescador", "canitas", "chalchihuites",
+        "jimenez del teul"
+    ],
+    "Semidesierto": [
+        "mazapil", "concepcion del oro", "melchor ocampo", "el salvador",
+        "general francisco r. murguia", "nieves", "villa de cos", "juan aldama"
+    ],
+    "Cañones": [
+        "jerez", "tlaltenango", "jalpa", "nochistlan", "juchipila", "villanueva",
+        "tabasco", "huanusco", "moyahua", "apozol", "apulco", "atolinga",
+        "benito juarez", "florencia de benito juarez", "garcia de la cadena",
+        "mezquital del oro", "momax", "monte escobedo", "susticacan",
+        "tepechitlan", "tepetongo", "teul de gonzalez ortega", "el plateado de joaquin amaro",
+        "trinidad garcia de la cadena"
+    ],
+    "Sureste": [
+        "rio grande", "sombrerete", "miguel auza", "loreto", "pinos",
+        "noria de angeles", "villa garcia", "villa gonzalez ortega", "villa hidalgo",
+        "general panfilo natera", "panfilo natera", "noria"
+    ]
 }
 
 # Fuentes RSS de monitoreo (reemplaza o suma tus feeds reales de Zacatecas)
@@ -140,20 +162,20 @@ FUENTES_CONFIABLES: Set[str] = {
 def _limpiar_texto_html(texto: str) -> str:
     """Elimina etiquetas HTML básicas y normaliza espacios."""
     sin_tags = re.sub(r"<[^>]+>", " ", texto or "")
-    return " ".join(unescape(sin_tags).split())
+def _sin_acentos(texto: str) -> str:
+    """Convierte a minúsculas y elimina acentos para comparaciones consistentes."""
+    norm = unicodedata.normalize("NFD", (texto or "").lower())
+    return "".join(ch for ch in norm if unicodedata.category(ch) != "Mn")
 
-
-# ==============================================================================
-# 2. FUNCIONES DE ANÁLISIS (BOLETÍN OFICIAL, REGIÓN E IA)
-# ==============================================================================
 
 def detectar_region_y_municipio(texto: str) -> tuple[str, str]:
-    """Identifica el municipio y región mencionados en el titular o resumen."""
-    texto_limpio = texto.lower()
+    """Identifica el municipio y región mencionados en el titular o resumen (sin depender de acentos)."""
+    texto_limpio = _sin_acentos(texto)
     for region, municipios in REGIONES_ZACATECAS.items():
-        for mun in municipios:
-            # Búsqueda de palabra completa para evitar falsos positivos
-            if re.search(rf"\b{re.escape(mun)}\b", texto_limpio):
+        # Revisar primero nombres más largos para evitar coincidencias parciales
+        for mun in sorted(municipios, key=len, reverse=True):
+            mun_limpio = _sin_acentos(mun)
+            if re.search(rf"\b{re.escape(mun_limpio)}\b", texto_limpio):
                 return region, mun.title()
     return "Centro", "Zacatecas"  # Valor por defecto si es nota estatal
 
@@ -324,19 +346,23 @@ def _obtener_claves_existentes_supabase(headers: Dict[str, str]) -> tuple[Set[st
 
 
 def _obtener_catalogo_geografico_supabase(headers: Dict[str, str]) -> Tuple[Dict[str, int], Dict[str, int]]:
-    """Obtiene mapas normalizados de regiones y municipios desde Supabase."""
+    """Obtiene mapas normalizados (sin acentos) de regiones y municipios desde Supabase."""
     regiones_map: Dict[str, int] = {}
     municipios_map: Dict[str, int] = {}
     try:
         r_reg = requests.get(f"{SUPABASE_URL}/rest/v1/regions?select=id,name", headers=headers, timeout=12)
         if r_reg.status_code == 200:
             for row in r_reg.json():
-                regiones_map[(row.get("name") or "").strip().lower()] = row["id"]
+                clave = _sin_acentos(row.get("name") or "").strip()
+                if clave:
+                    regiones_map[clave] = row["id"]
 
         r_mun = requests.get(f"{SUPABASE_URL}/rest/v1/municipalities?select=id,name", headers=headers, timeout=12)
         if r_mun.status_code == 200:
             for row in r_mun.json():
-                municipios_map[(row.get("name") or "").strip().lower()] = row["id"]
+                clave = _sin_acentos(row.get("name") or "").strip()
+                if clave:
+                    municipios_map[clave] = row["id"]
     except Exception as e:
         print(f"[AVISO] No se pudo cargar catálogo geográfico de Supabase: {e}")
     return regiones_map, municipios_map
@@ -388,8 +414,8 @@ def enviar_a_supabase(notas: List[Dict]) -> None:
             print(f"[OMITIDA] Duplicada en Supabase: {nota['titulo']}")
             continue
 
-        region_id = regiones_map.get((nota.get("region") or "").strip().lower())
-        municipality_id = municipios_map.get((nota.get("municipio") or "").strip().lower())
+        region_id = regiones_map.get(_sin_acentos(nota.get("region") or "").strip())
+        municipality_id = municipios_map.get(_sin_acentos(nota.get("municipio") or "").strip())
         es_autopub = nota.get("status_sugerido") == "published"
         ahora_iso = datetime.utcnow().isoformat() + "Z" if es_autopub else None
 

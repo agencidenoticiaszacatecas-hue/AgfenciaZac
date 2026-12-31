@@ -448,8 +448,7 @@
                 verified: { label: 'Confirmado', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
                 contradiction: { label: 'Contradicción', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
                 boletin: { label: 'Boletín Oficial', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
-                ai: { label: 'Generado con IA', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
-                pending: { label: 'Pendiente', cls: 'bg-slate-50 text-slate-600 border-slate-200' }
+                ai: { label: 'Generado con IA', cls: 'bg-purple-50 text-purple-700 border-purple-200' }
             };
 
             container.innerHTML = filtered.map(item => {
@@ -463,7 +462,7 @@
                 const left = Number(item.bias_left ?? 33);
                 const center = Number(item.bias_center ?? 34);
                 const right = Number(item.bias_right ?? 33);
-                const meta = tagMeta[item.tag] || tagMeta.pending;
+                const meta = tagMeta[item.tag] || null;
 
                 return `
                     <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow">
@@ -471,6 +470,11 @@
                             <div class="mb-3.5 overflow-hidden rounded-xl bg-slate-100 aspect-video">
                                 <img src="${safeImg}" alt="${title}" loading="lazy" class="w-full h-full object-cover" onerror="this.parentElement.remove()">
                             </div>
+                        ` : ''}
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                            <span>${region}${mun} · ${source}</span>
+                            ${meta ? `<span class="px-2 py-0.5 rounded-full text-[10px] border ${meta.cls}">${meta.label}</span>` : ''}
+                        </div>
                         ` : ''}
                         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                             <span>${region}${mun} · ${source}</span>
